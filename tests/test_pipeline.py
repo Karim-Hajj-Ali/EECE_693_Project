@@ -127,6 +127,25 @@ def test_gradcam_shapes_and_branches():
     assert center_fraction(m, context=1.5).tolist() == [1.0, 0.0]
 
 
+def test_efficiency_helpers_on_cpu(synth_index):
+    import torch
+    from torch.utils.data import DataLoader
+
+    from xbd_damage.datasets import CropPairs
+    from xbd_damage.efficiency import time_runs, train_one_epoch
+    from xbd_damage.models import build_model
+
+    calls = []
+    t = time_runs(lambda: calls.append(1), n=5, warmup=2, device=torch.device("cpu"))
+    assert len(calls) == 7 and t["n"] == 5 and t["median_ms"] >= 0 and t["p90_ms"] >= t["median_ms"]
+    d = synth_index[synth_index.disaster == "synth-disaster-a"]
+    shard = build_shard(d, size=32, context=1.5)
+    shard["disaster"] = np.full(len(d), "a")
+    loader = DataLoader(CropPairs(shard, np.ones(len(d), dtype=bool)), batch_size=4)
+    r = train_one_epoch(build_model("post_only", pretrained=False), loader, torch.device("cpu"), max_steps=2)
+    assert r["steps"] == 2 and r["seconds"] > 0 and "peak_alloc_mb" not in r
+
+
 def test_derangement_has_no_fixed_points():
     from xbd_damage.pre_ablation import derangement
 

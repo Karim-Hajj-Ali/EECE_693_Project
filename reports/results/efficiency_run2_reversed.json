@@ -1,0 +1,102 @@
+{
+  "env": {
+    "device": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+    "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "torch": "2.15.0+cu134",
+    "cpu_threads": 8,
+    "train_buildings": 68305,
+    "test_buildings": 10000,
+    "batch_size": 64,
+    "upsample": 128,
+    "workers": 0
+  },
+  "models": {
+    "siamese": {
+      "model": "siamese",
+      "params_millions": 11.571012,
+      "checkpoint_mb": 44.210267066955566,
+      "train_epoch": {
+        "seconds": 129.92750449999585,
+        "steps": 1068,
+        "peak_alloc_mb": 677.06494140625,
+        "peak_reserved_mb": 856.0
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 5.535550008062273,
+        "p90_ms": 8.026250003604218,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 45.14645002200268,
+        "p90_ms": 47.695700006443076,
+        "n": 50
+      },
+      "batch_throughput_per_s": 1417.6086927944236,
+      "inference_peak_alloc_mb": 336.78564453125,
+      "test_set_seconds": 10.464666799991392,
+      "latency_cpu_batch1": {
+        "median_ms": 18.32620002096519,
+        "p90_ms": 18.912690016441047,
+        "n": 50
+      }
+    },
+    "early": {
+      "model": "early",
+      "params_millions": 11.187972,
+      "checkpoint_mb": 42.74848461151123,
+      "train_epoch": {
+        "seconds": 87.39677069999743,
+        "steps": 1068,
+        "peak_alloc_mb": 441.66748046875,
+        "peak_reserved_mb": 518.0
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 5.046050006058067,
+        "p90_ms": 9.945500001776963,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 26.6346499993233,
+        "p90_ms": 27.13237997959368,
+        "n": 50
+      },
+      "batch_throughput_per_s": 2402.8849638206634,
+      "inference_peak_alloc_mb": 207.32421875,
+      "test_set_seconds": 7.431206099980045,
+      "latency_cpu_batch1": {
+        "median_ms": 13.688549981452525,
+        "p90_ms": 14.940010002464987,
+        "n": 50
+      }
+    },
+    "post_only": {
+      "model": "post_only",
+      "params_millions": 11.178564,
+      "checkpoint_mb": 42.71259593963623,
+      "train_epoch": {
+        "seconds": 87.00516190001508,
+        "steps": 1068,
+        "peak_alloc_mb": 425.1806640625,
+        "peak_reserved_mb": 512.0
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 4.870749995461665,
+        "p90_ms": 7.053970004199073,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 24.90935000241734,
+        "p90_ms": 25.14029999729246,
+        "n": 50
+      },
+      "batch_throughput_per_s": 2569.3163408033165,
+      "inference_peak_alloc_mb": 194.78857421875,
+      "test_set_seconds": 7.13141750000068,
+      "latency_cpu_batch1": {
+        "median_ms": 12.581950009916909,
+        "p90_ms": 13.800090010045096,
+        "n": 50
+      }
+    }
+  }
+}

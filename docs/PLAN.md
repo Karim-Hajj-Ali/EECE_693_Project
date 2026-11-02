@@ -31,7 +31,7 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
 - [ ] Multiple seeds (3 per model for the final report) + confidence intervals
   (tile-level paired bootstrap already in `xbd_damage.compare`)
 - [ ] Robustness: noise / blur / brightness shifts at test time, label-noise training
-- [ ] Efficiency table: params, latency, memory per model (latency is already logged in `results.json`)
+- [x] Efficiency table: params, latency, memory per model (`xbd_damage.efficiency`, TECHNICAL_NOTES §14)
 - [x] Multimodal plan: OpenStreetMap building tags / population density as extra inputs (check data availability at disaster time), see `docs/MULTIMODAL_PLAN.md`
 - [ ] Implement modality 1 (GHSL 2015 population, late fusion) once the plan is approved
 - [ ] Test the flood/major-damage hypothesis directly (retrain without flood disasters or reweight)

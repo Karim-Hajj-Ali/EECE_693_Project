@@ -322,6 +322,37 @@ that are empty (no positive evidence for the predicted class). Copies: `reports/
 | fires | siamese: pre | 0.079 | 0.4106 | 0.4116 | 0.4080 | 0.4114 / 0.3941 / 0.4953 / 0.4049 |
 | fires | siamese: post | 0.005 | 0.4024 | 0.3858 | 0.4446 | 0.3810 / 0.4626 / 0.5119 / 0.4867 |
 
+## 2026-11-02 — efficiency benchmark (checkpoint 6)
+
+```powershell
+python -m xbd_damage.efficiency --shards D:\xbd_work\crops --test-disasters hurricane-michael `
+    --runs post_only=D:\xbd_work\runs\post_only_michael early=D:\xbd_work\runs\early_michael siamese=D:\xbd_work\runs\siamese_michael `
+    --out D:\xbd_work\runs\efficiency_michael
+# run 2: same command with the model order reversed (siamese, early, post_only), --out ...\efficiency_michael_rev
+```
+
+Machine: RTX 3050 Ti Laptop GPU (4 GB), AMD Ryzen 7 5800H, torch 2.15.0+cu134, **on mains power**
+(Windows BatteryStatus = 2 before and after both runs), no other GPU jobs. Training: one full epoch
+(1,068 steps, batch 64, AMP, AdamW, workers 0, 128 px) from ImageNet weights on the michael training
+split (68,305 buildings). Inference: trained michael checkpoints, fp32, batch-1 latency = median of
+200 runs (GPU) / 50 runs (CPU, 8 threads); batch-64 time = median of 50 runs on a fixed batch;
+test set = all 10,000 michael buildings incl. data loading. Peak GPU memory = PyTorch
+`max_memory_allocated` (excludes the CUDA context). Copies: `reports/results/efficiency_run1.json`,
+`efficiency_run2_reversed.json`.
+
+| model | run | train s/epoch | peak GPU MB train (alloc / reserved) | batch-64 ms (median / p90) | GPU batch-1 ms (median / p90) | CPU batch-1 ms (median / p90) | test set s | peak GPU MB infer |
+|-------|-----|---------------|--------------------------------------|----------------------------|-------------------------------|-------------------------------|------------|-------------------|
+| post_only | 1 | 85.8 | 417 / 474 | 23.07 / 25.38 | 7.26 / 8.08 | 13.1 / 14.4 | 9.5 | 195 |
+| post_only | 2 | 87.0 | 425 / 512 | 24.91 / 25.14 | 4.87 / 7.05 | 12.6 / 13.8 | 7.1 | 195 |
+| early | 1 | 89.2 | 442 / 518 | 25.21 / 26.98 | 4.50 / 4.68 | 12.1 / 13.8 | 9.2 | 207 |
+| early | 2 | 87.4 | 442 / 518 | 26.63 / 27.13 | 5.05 / 9.95 | 13.7 / 14.9 | 7.4 | 207 |
+| siamese | 1 | 131.3 | 681 / 862 | 44.61 / 47.72 | 4.89 / 7.82 | 18.1 / 18.8 | 12.9 | 336 |
+| siamese | 2 | 129.9 | 677 / 856 | 45.15 / 47.70 | 5.54 / 8.03 | 18.3 / 18.9 | 10.5 | 337 |
+
+Params: post_only 11.18 M, early 11.19 M, siamese 11.57 M. Checkpoints: 42.7 / 42.7 / 44.2 MB.
+post_only's 7.26 ms GPU latency in run 1 is a warm-up artifact (it was measured first; 4.87 ms when
+measured last).
+
 ## 2026-11-02 — 1-epoch timing runs (michael split, not final results)
 
 Purpose: measure time per epoch to choose the number of epochs. GPU: RTX 3050 Ti Laptop (4 GB), AMP.

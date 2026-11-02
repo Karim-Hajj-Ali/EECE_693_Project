@@ -409,3 +409,35 @@ crop, i.e. not the building. We have no quantitative measure of how often this h
 **Caveats:** Grad-CAM shows which features increased the predicted score, not a causal explanation.
 The "central square" is only an approximation of the footprint (small buildings get a minimum
 32 px crop side, so they fill less than the central square). One seed per model.
+
+## 14. Efficiency (checkpoint 6)
+
+Measured on the laptop GPU (RTX 3050 Ti, 4 GB) **on mains power**, nothing else running, all three
+models in one script with identical settings (batch 64, 128 px input, mixed precision for training,
+fp32 for inference). The whole benchmark was run twice, the second time in reverse model order;
+ranges below cover both runs. Full numbers: `EXPERIMENT_LOG.md`.
+
+| model | parameters | checkpoint | training time / epoch (68k buildings) | peak GPU memory, training | throughput, batch 64 (GPU) | latency, 1 building (CPU) | score 10k test buildings incl. loading |
+|-------|-----------|------------|----------------------------------------|---------------------------|----------------------------|---------------------------|----------------------------------------|
+| post_only | 11.18 M | 42.7 MB | 85.8-87.0 s | 417-425 MB | 2,569-2,774 / s | 12.6-13.1 ms | 7.1-9.5 s |
+| early | 11.19 M | 42.7 MB | 87.4-89.2 s | 442 MB | 2,403-2,539 / s | 12.1-13.7 ms | 7.4-9.2 s |
+| siamese | 11.57 M | 44.2 MB | 129.9-131.3 s | 677-681 MB | 1,418-1,435 / s | 18.1-18.3 ms | 10.5-12.9 s |
+
+What this shows:
+
+- **The three models are the same size** (11.2-11.6 M parameters; siamese only adds a small head),
+  but **siamese costs ~1.5x the training time and ~1.6x the GPU memory**, and has about half the
+  batch throughput, because it runs the encoder on two images per building. early fuses the two images
+  in the first layer, so it costs almost the same as post_only.
+- **All models are cheap to run:** a whole disaster's 10,000 buildings are scored in ~7-13 s on a
+  laptop GPU, and a single building takes 12-18 ms on the CPU. Speed is not a practical obstacle;
+  accuracy on unseen disasters is.
+- **Batch-1 GPU latency (~4.5-5.5 ms) doesn't separate the models.** At that size the time mostly goes
+  to launching GPU work, not computing. One run gave 7.26 ms for post_only only because it was measured
+  first, before the GPU had warmed up. Use batch throughput or CPU latency to compare models.
+- All models fit easily in 4 GB at batch 64 (peak < 0.9 GB reserved by PyTorch).
+- The earlier siamese 10-epoch run (2,208 s, Section 7) was slowed by the machine. Its first epochs
+  took ~134 s, consistent with the clean 130 s here. Possible causes: battery power or other load;
+  we didn't record the power state at that time.
+- Not measured here: the classical baselines. Their whole run (feature extraction + 3 models + scoring)
+  took ~2 minutes on CPU (Section 3), not broken down per model.

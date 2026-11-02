@@ -61,6 +61,7 @@ src/xbd_damage/
   major_analysis.py which training disasters supply each class; nearest-neighbour diagnosis of a class
   osm_coverage.py   how complete OpenStreetMap was before each event (ohsome API; multimodal plan)
   gradcam.py        Grad-CAM saliency grids + "how much saliency is on the building" statistics
+  efficiency.py     params, epoch time, peak GPU memory, latency (GPU/CPU), test-set time per model
   eda.py        dataset statistics and figures
   synth.py      synthetic xBD-format data for smoke tests only
 tests/          pytest suite
