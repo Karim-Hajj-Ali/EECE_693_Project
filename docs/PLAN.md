@@ -27,7 +27,7 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
 
 - [ ] Run EDA on real xBD and commit the figures to `reports/figures/`
 - [x] Fill in `docs/EXPERIMENT_LOG.md` with the first baseline numbers
-- [ ] Grad-CAM / saliency maps for the siamese model
+- [x] Grad-CAM / saliency maps for the siamese model (and post_only), `xbd_damage.gradcam`
 - [ ] Multiple seeds (3 per model for the final report) + confidence intervals
   (tile-level paired bootstrap already in `xbd_damage.compare`)
 - [ ] Robustness: noise / blur / brightness shifts at test time, label-noise training

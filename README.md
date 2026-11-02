@@ -60,6 +60,7 @@ src/xbd_damage/
   pre_ablation.py   test-time check whether a model uses the pre image (black / shuffled pre crop)
   major_analysis.py which training disasters supply each class; nearest-neighbour diagnosis of a class
   osm_coverage.py   how complete OpenStreetMap was before each event (ohsome API; multimodal plan)
+  gradcam.py        Grad-CAM saliency grids + "how much saliency is on the building" statistics
   eda.py        dataset statistics and figures
   synth.py      synthetic xBD-format data for smoke tests only
 tests/          pytest suite

@@ -366,3 +366,46 @@ michael major-damage recall changes. Not done yet.
   with/without ablations.
 - **Second extension:** hazard intensity (hurricane track distance, earthquake ShakeMap, fire perimeters),
   with explicit caveats that the versions available today are post-event reanalyses / final perimeters.
+
+## 13. Where do the models look? Grad-CAM (checkpoint 5)
+
+**Method.** Grad-CAM takes the last convolutional layer of the ResNet-18 and weights each feature map
+by how much it increases the score of the predicted class. The result is a heat map: red = regions
+that pushed the model *towards* its prediction. For siamese we get two maps, one for the pre image
+and one for the post image (the shared encoder runs on each separately). Limitation: at 128 px input
+the last layer is only 4x4, so the maps are coarse (each cell ≈ 16x16 px of the 64 px crop).
+
+**Figures** (`reports/figures/`): `gradcam_michael_agree.png` / `gradcam_fires_agree.png` show buildings
+both models get right and both get wrong; `gradcam_*_disagree.png` show buildings where only one
+model is right. Per class, one *random* building from each group, so the figures are examples, not
+a summary.
+
+**Numbers: does saliency fall on the building or its surroundings?** The crop is centred on the
+building with 1.5x context, so the building sits roughly in the central square of side 1/1.5 of the
+crop. A uniform heat map would put 44.4% of its mass there. Over 1,000 random test buildings:
+
+| setting | post_only | siamese (pre branch) | siamese (post branch) |
+|---------|-----------|----------------------|-----------------------|
+| michael | 48.1% | 38.3% | 38.9% |
+| fires | 47.1% | 41.1% | 40.2% |
+
+- **post_only looks slightly more at the building than a uniform map would** (47-48% vs 44.4%).
+- **siamese looks more at the surroundings** (38-41%, below uniform), in both branches. An
+  interpretation to test, not a finding: comparing pre with post may rely on context (neighbouring
+  debris, burnt vegetation, scene alignment) as much as on the building itself.
+- For siamese on michael, saliency is more centred on *destroyed* buildings (45% pre / 49% post) than on
+  other classes (~38-39%). On the fires, the post branch is more centred when siamese is wrong (44.5%)
+  than when right (38.6%).
+- In 5.3% (michael) / 7.9% (fires) of buildings the siamese **pre** map is empty: nothing in the pre
+  image pushes towards the predicted class. That's plausible for an undamaged pre image, since the
+  evidence must come from the post image and the difference. Several examples in the figures are such
+  cases, so the figures over-represent them.
+
+**What the example grids show (visual impression, 16 buildings per setting):** on correctly
+classified major-damage / destroyed buildings, post_only and the siamese post branch put their peak on
+the debris at the building. Some maps light up the black padding at tile edges or a corner of the
+crop, i.e. not the building. We have no quantitative measure of how often this happens.
+
+**Caveats:** Grad-CAM shows which features increased the predicted score, not a causal explanation.
+The "central square" is only an approximation of the footprint (small buildings get a minimum
+32 px crop side, so they fill less than the central square). One seed per model.

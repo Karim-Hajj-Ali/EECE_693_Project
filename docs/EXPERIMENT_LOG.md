@@ -295,6 +295,33 @@ palu 0.81, santa-rosa 0.010, socal 0.87; all tiles 39,495 / 159,794 = 0.25. Grow
 michael ×43.9, harvey ×15.3, santa-rosa ×7.6, matthew ×4.6, mexico ×3.0. Full table in
 `docs/MULTIMODAL_PLAN.md` Section 5 and `reports/results/osm_coverage.csv`.
 
+## 2026-11-02 — Grad-CAM, post_only vs siamese (checkpoint 5)
+
+```powershell
+foreach ($s in "michael", "fires") {
+  python -m xbd_damage.gradcam --runs D:\xbd_work\runs\post_only_$s D:\xbd_work\runs\siamese_$s --shards D:\xbd_work\crops --out D:\xbd_work\runs\gradcam_$s
+}
+```
+
+Grad-CAM on ResNet-18 `layer4` (4x4 feature map at 128 px input, upsampled to the 64 px crop),
+target = predicted class, each map scaled to its own maximum. The script checks that its predictions
+equal the stored test predictions. Figures: 16 buildings per setting (per true class, one random
+building from each group: both right, both wrong, only post_only right, only siamese right, seed 0):
+`reports/figures/gradcam_<setting>_{agree,disagree}.png`.
+
+Statistics on 1,000 random test buildings (seed 0): share of saliency inside the central square of
+side S/1.5 (where the building is, given the 1.5x context crop; uniform map = 0.444), and share of maps
+that are empty (no positive evidence for the predicted class). Copies: `reports/results/gradcam_stats_<setting>.json`.
+
+| setting | model: branch | empty maps | centre share all | correct | wrong | by true class no / minor / major / destroyed |
+|---------|---------------|------------|------------------|---------|-------|-----------------------------------------------|
+| michael | post_only: post | 0.000 | 0.4808 | 0.4880 | 0.4709 | 0.4829 / 0.4756 / 0.4791 / 0.4784 |
+| michael | siamese: pre | 0.053 | 0.3827 | 0.3756 | 0.3936 | 0.3798 / 0.3790 / 0.3920 / 0.4534 |
+| michael | siamese: post | 0.016 | 0.3892 | 0.3724 | 0.4141 | 0.3872 / 0.3812 / 0.3917 / 0.4925 |
+| fires | post_only: post | 0.000 | 0.4709 | 0.4714 | 0.4702 | 0.4624 / 0.4775 / 0.5076 / 0.5056 |
+| fires | siamese: pre | 0.079 | 0.4106 | 0.4116 | 0.4080 | 0.4114 / 0.3941 / 0.4953 / 0.4049 |
+| fires | siamese: post | 0.005 | 0.4024 | 0.3858 | 0.4446 | 0.3810 / 0.4626 / 0.5119 / 0.4867 |
+
 ## 2026-11-02 — 1-epoch timing runs (michael split, not final results)
 
 Purpose: measure time per epoch to choose the number of epochs. GPU: RTX 3050 Ti Laptop (4 GB), AMP.

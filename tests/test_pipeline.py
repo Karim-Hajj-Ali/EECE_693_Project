@@ -107,6 +107,26 @@ def test_osm_tile_bbox_and_snapshot_dates():
     assert len(EVENT_START) == 10
 
 
+def test_gradcam_shapes_and_branches():
+    import torch
+
+    from xbd_damage.gradcam import center_fraction, gradcam
+    from xbd_damage.models import build_model
+
+    torch.manual_seed(0)
+    pre, post = torch.randn(3, 3, 32, 32), torch.randn(3, 3, 32, 32)
+    for name, branches in [("post_only", {"post"}), ("siamese", {"pre", "post"}), ("early", {"post"})]:
+        model = build_model(name, pretrained=False)
+        cams, pred = gradcam(model, pre, post)
+        assert set(cams) == branches and pred.shape == (3,)
+        for v in cams.values():
+            assert v.shape == (3, 32, 32) and v.min() >= 0 and v.max() <= 1 + 1e-6
+    m = np.zeros((2, 6, 6))
+    m[0, 2:4, 2:4] = 1.0  # all mass in the centre
+    m[1, 0, 0] = 1.0      # all mass in a corner
+    assert center_fraction(m, context=1.5).tolist() == [1.0, 0.0]
+
+
 def test_derangement_has_no_fixed_points():
     from xbd_damage.pre_ablation import derangement
 

@@ -1,0 +1,128 @@
+{
+  "n": 1000,
+  "uniform_center_fraction": 0.4444444444444444,
+  "selected": [
+    {
+      "group": "both right",
+      "class": "no-damage",
+      "uid": "66388b8b-8973-4774-bd9a-14ff3b199c7f"
+    },
+    {
+      "group": "both right",
+      "class": "minor-damage",
+      "uid": "24a680d1-f345-4c38-91d4-3ad8915afa0a"
+    },
+    {
+      "group": "both right",
+      "class": "major-damage",
+      "uid": "a4b46f74-da4b-4647-9bfa-0d94f7c5eff5"
+    },
+    {
+      "group": "both right",
+      "class": "destroyed",
+      "uid": "f9f4bfba-641f-488e-8a14-99ca7e0ea681"
+    },
+    {
+      "group": "both wrong",
+      "class": "no-damage",
+      "uid": "f0646da8-ce3e-44cf-bf7c-62876d5ddc04"
+    },
+    {
+      "group": "both wrong",
+      "class": "minor-damage",
+      "uid": "aa8a623d-1ebc-460d-a845-60dbc3f4ba62"
+    },
+    {
+      "group": "both wrong",
+      "class": "major-damage",
+      "uid": "d733c0be-beb7-4d9d-b3de-2736a1265d3f"
+    },
+    {
+      "group": "both wrong",
+      "class": "destroyed",
+      "uid": "d3546856-01f7-4c5f-b615-b40e5ec7dc8d"
+    },
+    {
+      "group": "only post_only right",
+      "class": "no-damage",
+      "uid": "05ff1990-9d56-44fa-aa8d-3d11ccbea457"
+    },
+    {
+      "group": "only post_only right",
+      "class": "minor-damage",
+      "uid": "1d16aa5b-456d-4ba8-8980-3c046c888c17"
+    },
+    {
+      "group": "only post_only right",
+      "class": "major-damage",
+      "uid": "52a237b9-a900-4353-9004-adb3b05a1179"
+    },
+    {
+      "group": "only post_only right",
+      "class": "destroyed",
+      "uid": "9d0205ac-b501-4e9a-880c-8a8f3e7c6962"
+    },
+    {
+      "group": "only siamese right",
+      "class": "no-damage",
+      "uid": "f3ce5b02-0aeb-4f48-9450-bed650c8dc6e"
+    },
+    {
+      "group": "only siamese right",
+      "class": "minor-damage",
+      "uid": "f11245d6-55ef-4239-b4d7-6ea509f85471"
+    },
+    {
+      "group": "only siamese right",
+      "class": "major-damage",
+      "uid": "973becd3-d294-4e85-b36f-3ac0983e527d"
+    },
+    {
+      "group": "only siamese right",
+      "class": "destroyed",
+      "uid": "0def3fef-ef0e-421d-a46d-dfbec1794a74"
+    }
+  ],
+  "models": {
+    "post_only": {
+      "post": {
+        "frac_empty_map": 0.0,
+        "all": 0.48084723949432373,
+        "correct": 0.48802775144577026,
+        "wrong": 0.4709312915802002,
+        "by_true_class": {
+          "no-damage": 0.48293161392211914,
+          "minor-damage": 0.47562602162361145,
+          "major-damage": 0.4791331887245178,
+          "destroyed": 0.4783965051174164
+        }
+      }
+    },
+    "siamese": {
+      "pre": {
+        "frac_empty_map": 0.053,
+        "all": 0.38273096084594727,
+        "correct": 0.3755977749824524,
+        "wrong": 0.39361152052879333,
+        "by_true_class": {
+          "no-damage": 0.37980756163597107,
+          "minor-damage": 0.3789890706539154,
+          "major-damage": 0.3920379877090454,
+          "destroyed": 0.45338475704193115
+        }
+      },
+      "post": {
+        "frac_empty_map": 0.016,
+        "all": 0.38915762305259705,
+        "correct": 0.37241798639297485,
+        "wrong": 0.4141186773777008,
+        "by_true_class": {
+          "no-damage": 0.3871682584285736,
+          "minor-damage": 0.3812279999256134,
+          "major-damage": 0.39166712760925293,
+          "destroyed": 0.49247393012046814
+        }
+      }
+    }
+  }
+}
