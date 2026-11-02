@@ -1,0 +1,96 @@
+"""Torch-free tests: parsing, splits, metrics, crop extraction and the classical baseline on synthetic data."""
+
+import numpy as np
+import pandas as pd
+import pytest
+from PIL import Image
+
+from xbd_damage.baseline import extract_features
+from xbd_damage.crops import build_shard, extract_crop
+from xbd_damage.index import build_index
+from xbd_damage.labels import parse_wkt_polygon, polygon_area
+from xbd_damage.metrics import confusion_matrix, harmonic_mean, summarize
+from xbd_damage.splits import assign_split, split_mask
+from xbd_damage.synth import generate
+
+
+def test_parse_wkt_and_area():
+    poly = parse_wkt_polygon("POLYGON ((0 0, 10 0, 10 5, 0 5, 0 0))")
+    assert poly.shape == (5, 2)
+    assert polygon_area(poly) == pytest.approx(50.0)
+
+
+def test_parse_wkt_scientific_and_multipolygon():
+    poly = parse_wkt_polygon("MULTIPOLYGON (((1e1 0, 20 0, 20 4.5, 1e1 4.5, 1e1 0)))")
+    assert poly[0, 0] == 10.0 and poly.shape[0] == 5
+
+
+def test_parse_wkt_rejects_garbage():
+    with pytest.raises(ValueError):
+        parse_wkt_polygon("POLYGON EMPTY")
+
+
+def test_confusion_and_metrics_perfect():
+    y = np.array([0, 1, 2, 3, 0, 1, 2, 3])
+    s = summarize(y, y)
+    assert s["accuracy"] == 1.0 and s["macro_f1"] == pytest.approx(1.0)
+    assert s["damage_f1"] == pytest.approx(1.0, abs=1e-6) and s["ordinal_mae"] == 0.0
+    assert confusion_matrix(y, y).trace() == 8
+
+
+def test_damage_f1_zero_if_a_class_is_missed():
+    y = np.array([0, 1, 2, 3])
+    pred = np.array([0, 1, 2, 2])  # never predicts "destroyed"
+    assert summarize(y, pred)["damage_f1"] == 0.0
+    assert harmonic_mean(np.array([0.5, 0.5])) == pytest.approx(0.5, abs=1e-6)
+
+
+def test_split_no_leakage_and_unseen_test():
+    disasters = np.array(["a"] * 50 + ["b"] * 50 + ["c"] * 50)
+    tiles = np.array([f"{d}_{i // 5}" for i, d in enumerate(disasters)])
+    masks = {s: split_mask(disasters, tiles, s, ["c"], 0.2, 1) for s in ("train", "val", "test")}
+    assert (masks["train"] | masks["val"] | masks["test"]).all()
+    assert not (masks["train"] & masks["val"]).any() and not (masks["test"] & masks["train"]).any()
+    assert set(disasters[masks["test"]]) == {"c"}
+    for t in set(tiles):  # every tile lives in exactly one split
+        assert sum(m[tiles == t].any() for m in masks.values()) == 1
+    assert assign_split("c", "x", {"c"}) == "test"
+
+
+def test_extract_crop_pads_outside_tile():
+    img = Image.fromarray(np.full((50, 50, 3), 200, dtype=np.uint8))
+    crop = extract_crop(img, (0, 0, 10, 10), size=32)
+    assert crop.shape == (32, 32, 3) and crop.dtype == np.uint8
+    assert crop[0, 0].max() == 0  # top-left corner is outside the tile -> zero padding
+
+
+@pytest.fixture(scope="module")
+def synth_index(tmp_path_factory):
+    root = tmp_path_factory.mktemp("synth")
+    generate(root, n_disasters=3, tiles_per_disaster=4, seed=0)
+    return build_index(root)
+
+
+def test_index_from_synthetic_xbd(synth_index):
+    df = synth_index
+    assert df.disaster.nunique() == 3 and df.label_id.between(0, 3).all()
+    assert (df.x1 > df.x0).all() and (df.area > 0).all()
+
+
+def test_load_shards_keeps_full_disaster_names(synth_index, tmp_path):
+    from xbd_damage.utils import load_shards
+
+    for d, g in synth_index.groupby("disaster"):
+        np.savez_compressed(tmp_path / f"{d}.npz", **build_shard(g, size=16, context=1.5))
+    data = load_shards(tmp_path)
+    assert set(data["disaster"]) == set(synth_index.disaster.unique())
+    only_b = load_shards(tmp_path, ["synth-disaster-b"])
+    assert set(only_b["disaster"]) == {"synth-disaster-b"}
+
+
+def test_shard_and_features_shapes(synth_index):
+    d = synth_index[synth_index.disaster == "synth-disaster-a"]
+    shard = build_shard(d, size=32, context=1.5)
+    assert shard["X"].shape == (len(d), 2, 32, 32, 3)
+    feats = extract_features(shard["X"])
+    assert feats.shape[0] == len(d) and np.isfinite(feats).all()

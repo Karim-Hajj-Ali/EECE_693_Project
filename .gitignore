@@ -1,0 +1,23 @@
+# data and generated artifacts (never commit the dataset)
+data/
+runs/
+*.npz
+*.pt
+*.pth
+*.ckpt
+
+# python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# os / editor
+.DS_Store
+.vscode/
+.idea/
+
+# keep small figures that go in the report
+!reports/figures/*.png

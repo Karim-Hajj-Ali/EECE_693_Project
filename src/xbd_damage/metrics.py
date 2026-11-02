@@ -1,0 +1,65 @@
+"""Evaluation metrics for 4-class ordinal building damage classification."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .labels import DAMAGE_CLASSES
+
+K = len(DAMAGE_CLASSES)
+
+
+def confusion_matrix(y_true: np.ndarray, y_pred: np.ndarray, k: int = K) -> np.ndarray:
+    """Rows = true class, columns = predicted class."""
+    cm = np.zeros((k, k), dtype=np.int64)
+    np.add.at(cm, (np.asarray(y_true), np.asarray(y_pred)), 1)
+    return cm
+
+
+def per_class_prf(cm: np.ndarray):
+    tp = np.diag(cm).astype(float)
+    fp = cm.sum(0) - tp
+    fn = cm.sum(1) - tp
+    prec = np.divide(tp, tp + fp, out=np.zeros_like(tp), where=(tp + fp) > 0)
+    rec = np.divide(tp, tp + fn, out=np.zeros_like(tp), where=(tp + fn) > 0)
+    f1 = np.divide(2 * prec * rec, prec + rec, out=np.zeros_like(tp), where=(prec + rec) > 0)
+    return prec, rec, f1
+
+
+def harmonic_mean(values: np.ndarray, eps: float = 1e-9) -> float:
+    values = np.asarray(values, dtype=float)
+    if np.any(values <= 0):
+        return 0.0
+    return float(len(values) / np.sum(1.0 / (values + eps)))
+
+
+def summarize(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
+    """Metrics given ground-truth building footprints.
+
+    - ``damage_f1``: harmonic mean of the four per-class F1 scores (xView2 damage score,
+      here computed on given footprints, i.e. without the localisation term).
+    - ``macro_f1``: arithmetic mean of per-class F1.
+    - ``ordinal_mae``: mean |true - pred| on the 0..3 damage scale (errors by 3 hurt more than by 1).
+    """
+    y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
+    cm = confusion_matrix(y_true, y_pred)
+    prec, rec, f1 = per_class_prf(cm)
+    return {
+        "n": int(len(y_true)),
+        "accuracy": float((y_true == y_pred).mean()) if len(y_true) else float("nan"),
+        "macro_f1": float(f1.mean()),
+        "damage_f1": harmonic_mean(f1),
+        "ordinal_mae": float(np.abs(y_true - y_pred).mean()) if len(y_true) else float("nan"),
+        "per_class": {
+            DAMAGE_CLASSES[i]: {"precision": float(prec[i]), "recall": float(rec[i]),
+                                "f1": float(f1[i]), "support": int(cm[i].sum())}
+            for i in range(K)
+        },
+        "confusion_matrix": cm.tolist(),
+    }
+
+
+def per_group(y_true, y_pred, groups) -> dict:
+    """``summarize`` for each unique value in ``groups`` (e.g. per disaster)."""
+    y_true, y_pred, groups = map(np.asarray, (y_true, y_pred, groups))
+    return {str(g): summarize(y_true[groups == g], y_pred[groups == g]) for g in np.unique(groups)}
