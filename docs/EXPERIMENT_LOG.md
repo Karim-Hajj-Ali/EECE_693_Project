@@ -282,6 +282,19 @@ post_only, missed major: neighbour labels no-damage 65.4%, minor 26.6%, major 5.
 matthew 36.7%, palu 18.2%, harvey 10.2%. Copies: `reports/results/major_analysis_<model>_michael.json`,
 figure `reports/figures/major_gallery_<model>_michael.png`.
 
+## 2026-11-02 — pre-event OpenStreetMap coverage (for the multimodal plan)
+
+```powershell
+python -m xbd_damage.osm_coverage --index D:\xbd_work\index.csv --geotransforms D:\xbd_geo\xview_geotransforms.json --out reports\results\osm_coverage
+```
+
+ohsome API v1.10.4; OSM building polygons in all 2,241 xBD tiles that have labelled buildings, the
+day before each event start (xBD Table 1), +60 days and +365 days. Pre-event OSM / xBD buildings:
+guatemala 0.94, florence 0.002, harvey 0.019, matthew 0.23, michael 0.019, mexico 0.023, midwest 0.017,
+palu 0.81, santa-rosa 0.010, socal 0.87; all tiles 39,495 / 159,794 = 0.25. Growth by +60 days:
+michael ×43.9, harvey ×15.3, santa-rosa ×7.6, matthew ×4.6, mexico ×3.0. Full table in
+`docs/MULTIMODAL_PLAN.md` Section 5 and `reports/results/osm_coverage.csv`.
+
 ## 2026-11-02 — 1-epoch timing runs (michael split, not final results)
 
 Purpose: measure time per epoch to choose the number of epochs. GPU: RTX 3050 Ti Laptop (4 GB), AMP.

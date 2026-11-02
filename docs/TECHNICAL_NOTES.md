@@ -348,3 +348,21 @@ also fits another explanation: the minor/major boundary for wind damage may be h
 labelled. Nearest neighbours are correlation, not cause. A direct test would be retraining
 without the flood disasters, or reweighting major-damage by disaster type, and checking whether
 michael major-damage recall changes. Not done yet.
+
+## 12. Multimodal plan (summary; full plan in `MULTIMODAL_PLAN.md`)
+
+- **Time rule:** every context layer must describe a time before each event. The events span
+  2016-09-28 (matthew) to 2019 (midwest-flooding), not only 2017-2018.
+- **OpenStreetMap before the events is too sparse:** for 6 of 10 disasters OSM had under 3% of the
+  buildings xBD labels (michael: 421 OSM buildings vs 22,454 in xBD). Mapping then jumped right after
+  the event (michael ×44 within 60 days), and that post-event data must not be used.
+- **US-only inventories (FEMA USA Structures, USACE NSI)** can't cover matthew, palu, mexico and
+  guatemala. FEMA USA Structures also has no footprint date (last updated April 2025), so we exclude it.
+- **Proposed first modality:** GHSL population grid GHS-POP **R2015A**, 2015 epoch, 250 m (global, all
+  10 disasters). It was published in 2016, before 9 of 10 events; matthew's order is unresolved and is
+  handled by masking. The newer R2023A release was published in 2023, so it is only a robustness check.
+  WorldPop can't replace it: its pre-event releases cover only Guatemala, Indonesia and Mexico, not the
+  US. Fusion: a small MLP branch fused late with the CNN embedding, with modality dropout and
+  with/without ablations.
+- **Second extension:** hazard intensity (hurricane track distance, earthquake ShakeMap, fire perimeters),
+  with explicit caveats that the versions available today are post-event reanalyses / final perimeters.

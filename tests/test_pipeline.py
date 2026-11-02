@@ -97,6 +97,16 @@ def test_knn_sources_and_neighbour_summary():
     assert neighbour_summary(np.zeros((0, 1), dtype=int), np.array([]), np.array([]), ["flood"]) == {"n": 0}
 
 
+def test_osm_tile_bbox_and_snapshot_dates():
+    from xbd_damage.osm_coverage import EVENT_START, snapshot_dates, tile_bbox
+
+    gt = [-85.0, 5e-6, 0.0, 30.0, 0.0, -5e-6]  # north-up tile, 1024 px of 5e-6 degrees
+    assert tile_bbox(gt) == pytest.approx((-85.0, 30.0 - 1024 * 5e-6, -85.0 + 1024 * 5e-6, 30.0))
+    d = snapshot_dates("2018-10-07")
+    assert d == {"pre_event": "2018-10-06", "plus_60d": "2018-12-06", "plus_365d": "2019-10-07"}
+    assert len(EVENT_START) == 10
+
+
 def test_derangement_has_no_fixed_points():
     from xbd_damage.pre_ablation import derangement
 

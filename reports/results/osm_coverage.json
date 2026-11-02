@@ -1,0 +1,283 @@
+{
+  "source": "https://api.ohsome.org/v1/elements/count/groupBy/boundary",
+  "filters": {
+    "buildings": "building=* and building!=no and geometry:polygon",
+    "with_levels": "building=* and building!=no and geometry:polygon and building:levels=*",
+    "typed": "building=* and building!=no and building!=yes and geometry:polygon",
+    "with_material_or_roof": "building=* and building!=no and geometry:polygon and (building:material=* or roof:material=* or roof:shape=*)"
+  },
+  "event_start": {
+    "guatemala-volcano": "2018-06-03",
+    "hurricane-florence": "2018-09-10",
+    "hurricane-harvey": "2017-08-17",
+    "hurricane-matthew": "2016-09-28",
+    "hurricane-michael": "2018-10-07",
+    "mexico-earthquake": "2017-09-19",
+    "midwest-flooding": "2019-01-03",
+    "palu-tsunami": "2018-09-18",
+    "santa-rosa-wildfire": "2017-10-08",
+    "socal-fire": "2018-11-09"
+  },
+  "disasters": {
+    "guatemala-volcano": {
+      "tiles_with_buildings": 17,
+      "tiles_queried": 17,
+      "xbd_buildings": 682,
+      "dates": {
+        "pre_event": "2018-06-02",
+        "plus_60d": "2018-08-02",
+        "plus_365d": "2019-06-03"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 643.0,
+          "plus_60d": 712.0,
+          "plus_365d": 716.0
+        },
+        "with_levels": {
+          "pre_event": 0.0
+        },
+        "typed": {
+          "pre_event": 0.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 0.0
+        }
+      }
+    },
+    "hurricane-florence": {
+      "tiles_with_buildings": 301,
+      "tiles_queried": 301,
+      "xbd_buildings": 6120,
+      "dates": {
+        "pre_event": "2018-09-09",
+        "plus_60d": "2018-11-09",
+        "plus_365d": "2019-09-10"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 14.0,
+          "plus_60d": 14.0,
+          "plus_365d": 95.0
+        },
+        "with_levels": {
+          "pre_event": 4.0
+        },
+        "typed": {
+          "pre_event": 11.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 0.0
+        }
+      }
+    },
+    "hurricane-harvey": {
+      "tiles_with_buildings": 297,
+      "tiles_queried": 297,
+      "xbd_buildings": 22725,
+      "dates": {
+        "pre_event": "2017-08-16",
+        "plus_60d": "2017-10-16",
+        "plus_365d": "2018-08-17"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 421.0,
+          "plus_60d": 6443.0,
+          "plus_365d": 6696.0
+        },
+        "with_levels": {
+          "pre_event": 9.0
+        },
+        "typed": {
+          "pre_event": 69.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 9.0
+        }
+      }
+    },
+    "hurricane-matthew": {
+      "tiles_with_buildings": 219,
+      "tiles_queried": 219,
+      "xbd_buildings": 13155,
+      "dates": {
+        "pre_event": "2016-09-27",
+        "plus_60d": "2016-11-27",
+        "plus_365d": "2017-09-28"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 3078.0,
+          "plus_60d": 14121.0,
+          "plus_365d": 14174.0
+        },
+        "with_levels": {
+          "pre_event": 578.0
+        },
+        "typed": {
+          "pre_event": 458.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 565.0
+        }
+      }
+    },
+    "hurricane-michael": {
+      "tiles_with_buildings": 333,
+      "tiles_queried": 333,
+      "xbd_buildings": 22454,
+      "dates": {
+        "pre_event": "2018-10-06",
+        "plus_60d": "2018-12-06",
+        "plus_365d": "2019-10-07"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 421.0,
+          "plus_60d": 18478.0,
+          "plus_365d": 18479.0
+        },
+        "with_levels": {
+          "pre_event": 53.0
+        },
+        "typed": {
+          "pre_event": 227.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 0.0
+        }
+      }
+    },
+    "mexico-earthquake": {
+      "tiles_with_buildings": 120,
+      "tiles_queried": 120,
+      "xbd_buildings": 32196,
+      "dates": {
+        "pre_event": "2017-09-18",
+        "plus_60d": "2017-11-18",
+        "plus_365d": "2018-09-19"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 743.0,
+          "plus_60d": 2212.0,
+          "plus_365d": 3737.0
+        },
+        "with_levels": {
+          "pre_event": 173.0
+        },
+        "typed": {
+          "pre_event": 406.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 2.0
+        }
+      }
+    },
+    "midwest-flooding": {
+      "tiles_with_buildings": 243,
+      "tiles_queried": 243,
+      "xbd_buildings": 8471,
+      "dates": {
+        "pre_event": "2019-01-02",
+        "plus_60d": "2019-03-04",
+        "plus_365d": "2020-01-03"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 146.0,
+          "plus_60d": 169.0,
+          "plus_365d": 301.0
+        },
+        "with_levels": {
+          "pre_event": 11.0
+        },
+        "typed": {
+          "pre_event": 62.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 1.0
+        }
+      }
+    },
+    "palu-tsunami": {
+      "tiles_with_buildings": 111,
+      "tiles_queried": 111,
+      "xbd_buildings": 30993,
+      "dates": {
+        "pre_event": "2018-09-17",
+        "plus_60d": "2018-11-17",
+        "plus_365d": "2019-09-18"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 25138.0,
+          "plus_60d": 28040.0,
+          "plus_365d": 28109.0
+        },
+        "with_levels": {
+          "pre_event": 0.0
+        },
+        "typed": {
+          "pre_event": 9.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 0.0
+        }
+      }
+    },
+    "santa-rosa-wildfire": {
+      "tiles_with_buildings": 219,
+      "tiles_queried": 219,
+      "xbd_buildings": 12897,
+      "dates": {
+        "pre_event": "2017-10-07",
+        "plus_60d": "2017-12-07",
+        "plus_365d": "2018-10-08"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 123.0,
+          "plus_60d": 936.0,
+          "plus_365d": 1041.0
+        },
+        "with_levels": {
+          "pre_event": 3.0
+        },
+        "typed": {
+          "pre_event": 98.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 0.0
+        }
+      }
+    },
+    "socal-fire": {
+      "tiles_with_buildings": 381,
+      "tiles_queried": 381,
+      "xbd_buildings": 10101,
+      "dates": {
+        "pre_event": "2018-11-08",
+        "plus_60d": "2019-01-08",
+        "plus_365d": "2019-11-09"
+      },
+      "counts": {
+        "buildings": {
+          "pre_event": 8768.0,
+          "plus_60d": 8768.0,
+          "plus_365d": 8768.0
+        },
+        "with_levels": {
+          "pre_event": 1.0
+        },
+        "typed": {
+          "pre_event": 7983.0
+        },
+        "with_material_or_roof": {
+          "pre_event": 0.0
+        }
+      }
+    }
+  }
+}
