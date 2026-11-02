@@ -32,8 +32,16 @@ def _edge_energy(g: np.ndarray) -> np.ndarray:
     return np.sqrt(gx ** 2 + gy ** 2).mean(axis=(1, 2))
 
 
-def extract_features(X: np.ndarray) -> np.ndarray:
-    """X: uint8 (N, 2, S, S, 3) -> float32 (N, F) features describing appearance and change."""
+def extract_features(X: np.ndarray, chunk_size: int = 2048) -> np.ndarray:
+    """X: uint8 (N, 2, S, S, 3) -> float32 (N, F) features describing appearance and change.
+
+    Works on ``chunk_size`` buildings at a time: a float32 copy of all crops at once would need
+    ~100 KB per building (~8 GB for 85k buildings at S=64).
+    """
+    return np.concatenate([_chunk_features(X[i:i + chunk_size]) for i in range(0, len(X), chunk_size)])
+
+
+def _chunk_features(X: np.ndarray) -> np.ndarray:
     X = X.astype(np.float32) / 255.0
     pre, post = X[:, 0], X[:, 1]
     gpre, gpost = _gray(pre), _gray(post)

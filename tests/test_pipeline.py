@@ -45,6 +45,17 @@ def test_damage_f1_zero_if_a_class_is_missed():
     assert harmonic_mean(np.array([0.5, 0.5])) == pytest.approx(0.5, abs=1e-6)
 
 
+def test_f1_averages_skip_classes_absent_from_test_set():
+    y = np.array([0, 0, 1, 1, 2, 2])  # no "destroyed" building in this test set
+    s = summarize(y, y)
+    assert s["macro_f1"] == pytest.approx(1.0) and s["damage_f1"] == pytest.approx(1.0, abs=1e-6)
+    assert s["scored_classes"] == ["no-damage", "minor-damage", "major-damage"]
+    # a wrong prediction into the absent class still costs recall of the true class
+    s = summarize(np.array([0, 0, 1, 1]), np.array([0, 3, 1, 1]))
+    assert s["macro_f1"] == pytest.approx((2 / 3 + 1.0) / 2)
+    assert s["per_class"]["destroyed"]["support"] == 0
+
+
 def test_split_no_leakage_and_unseen_test():
     disasters = np.array(["a"] * 50 + ["b"] * 50 + ["c"] * 50)
     tiles = np.array([f"{d}_{i // 5}" for i, d in enumerate(disasters)])
@@ -94,3 +105,4 @@ def test_shard_and_features_shapes(synth_index):
     assert shard["X"].shape == (len(d), 2, 32, 32, 3)
     feats = extract_features(shard["X"])
     assert feats.shape[0] == len(d) and np.isfinite(feats).all()
+    np.testing.assert_allclose(extract_features(shard["X"], chunk_size=3), feats)

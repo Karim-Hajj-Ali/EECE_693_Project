@@ -1,0 +1,800 @@
+{
+  "test_disasters": [
+    "santa-rosa-wildfire",
+    "socal-fire"
+  ],
+  "models": {
+    "majority_class": {
+      "val": {
+        "n": 6112,
+        "accuracy": 0.7315117801047121,
+        "macro_f1": 0.21123499952754415,
+        "damage_f1": 0.0,
+        "scored_classes": [
+          "no-damage",
+          "minor-damage",
+          "major-damage",
+          "destroyed"
+        ],
+        "ordinal_mae": 0.4640052356020942,
+        "per_class": {
+          "no-damage": {
+            "precision": 0.7315117801047121,
+            "recall": 1.0,
+            "f1": 0.8449399981101766,
+            "support": 4471
+          },
+          "minor-damage": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 646
+          },
+          "major-damage": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 795
+          },
+          "destroyed": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 200
+          }
+        },
+        "confusion_matrix": [
+          [
+            4471,
+            0,
+            0,
+            0
+          ],
+          [
+            646,
+            0,
+            0,
+            0
+          ],
+          [
+            795,
+            0,
+            0,
+            0
+          ],
+          [
+            200,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "test": {
+        "n": 20000,
+        "accuracy": 0.78805,
+        "macro_f1": 0.22036576158384832,
+        "damage_f1": 0.0,
+        "scored_classes": [
+          "no-damage",
+          "minor-damage",
+          "major-damage",
+          "destroyed"
+        ],
+        "ordinal_mae": 0.6164,
+        "per_class": {
+          "no-damage": {
+            "precision": 0.78805,
+            "recall": 1.0,
+            "f1": 0.8814630463353933,
+            "support": 15761
+          },
+          "minor-damage": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 147
+          },
+          "major-damage": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 95
+          },
+          "destroyed": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 3997
+          }
+        },
+        "confusion_matrix": [
+          [
+            15761,
+            0,
+            0,
+            0
+          ],
+          [
+            147,
+            0,
+            0,
+            0
+          ],
+          [
+            95,
+            0,
+            0,
+            0
+          ],
+          [
+            3997,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "test_per_disaster": {
+        "santa-rosa-wildfire": {
+          "n": 10000,
+          "accuracy": 0.7215,
+          "macro_f1": 0.2095556200987511,
+          "damage_f1": 0.0,
+          "scored_classes": [
+            "no-damage",
+            "minor-damage",
+            "major-damage",
+            "destroyed"
+          ],
+          "ordinal_mae": 0.8183,
+          "per_class": {
+            "no-damage": {
+              "precision": 0.7215,
+              "recall": 1.0,
+              "f1": 0.8382224803950044,
+              "support": 7215
+            },
+            "minor-damage": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 64
+            },
+            "major-damage": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 44
+            },
+            "destroyed": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2677
+            }
+          },
+          "confusion_matrix": [
+            [
+              7215,
+              0,
+              0,
+              0
+            ],
+            [
+              64,
+              0,
+              0,
+              0
+            ],
+            [
+              44,
+              0,
+              0,
+              0
+            ],
+            [
+              2677,
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        "socal-fire": {
+          "n": 10000,
+          "accuracy": 0.8546,
+          "macro_f1": 0.2304000862719724,
+          "damage_f1": 0.0,
+          "scored_classes": [
+            "no-damage",
+            "minor-damage",
+            "major-damage",
+            "destroyed"
+          ],
+          "ordinal_mae": 0.4145,
+          "per_class": {
+            "no-damage": {
+              "precision": 0.8546,
+              "recall": 1.0,
+              "f1": 0.9216003450878896,
+              "support": 8546
+            },
+            "minor-damage": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 83
+            },
+            "major-damage": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 51
+            },
+            "destroyed": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 1320
+            }
+          },
+          "confusion_matrix": [
+            [
+              8546,
+              0,
+              0,
+              0
+            ],
+            [
+              83,
+              0,
+              0,
+              0
+            ],
+            [
+              51,
+              0,
+              0,
+              0
+            ],
+            [
+              1320,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      }
+    },
+    "logreg_features": {
+      "val": {
+        "n": 6112,
+        "accuracy": 0.587205497382199,
+        "macro_f1": 0.43961017589890494,
+        "damage_f1": 0.36839164731647805,
+        "scored_classes": [
+          "no-damage",
+          "minor-damage",
+          "major-damage",
+          "destroyed"
+        ],
+        "ordinal_mae": 0.7519633507853403,
+        "per_class": {
+          "no-damage": {
+            "precision": 0.8921920940868997,
+            "recall": 0.6108253187206442,
+            "f1": 0.7251725969198088,
+            "support": 4471
+          },
+          "minor-damage": {
+            "precision": 0.28826291079812205,
+            "recall": 0.47523219814241485,
+            "f1": 0.35885447106955,
+            "support": 646
+          },
+          "major-damage": {
+            "precision": 0.3853702051739518,
+            "recall": 0.5433962264150943,
+            "f1": 0.4509394572025052,
+            "support": 795
+          },
+          "destroyed": {
+            "precision": 0.1375722543352601,
+            "recall": 0.595,
+            "f1": 0.22347417840375583,
+            "support": 200
+          }
+        },
+        "confusion_matrix": [
+          [
+            2731,
+            619,
+            573,
+            548
+          ],
+          [
+            115,
+            307,
+            106,
+            118
+          ],
+          [
+            192,
+            91,
+            432,
+            80
+          ],
+          [
+            23,
+            48,
+            10,
+            119
+          ]
+        ]
+      },
+      "test": {
+        "n": 20000,
+        "accuracy": 0.58825,
+        "macro_f1": 0.3372092875365416,
+        "damage_f1": 0.026158528970628495,
+        "scored_classes": [
+          "no-damage",
+          "minor-damage",
+          "major-damage",
+          "destroyed"
+        ],
+        "ordinal_mae": 0.7504,
+        "per_class": {
+          "no-damage": {
+            "precision": 0.9463073852295409,
+            "recall": 0.6016115728697418,
+            "f1": 0.7355804662348241,
+            "support": 15761
+          },
+          "minor-damage": {
+            "precision": 0.005633802816901409,
+            "recall": 0.1360544217687075,
+            "f1": 0.01081958344603733,
+            "support": 147
+          },
+          "major-damage": {
+            "precision": 0.009005763688760807,
+            "recall": 0.2631578947368421,
+            "f1": 0.017415534656913968,
+            "support": 95
+          },
+          "destroyed": {
+            "precision": 0.6124794745484401,
+            "recall": 0.5599199399549663,
+            "f1": 0.5850215658083912,
+            "support": 3997
+          }
+        },
+        "confusion_matrix": [
+          [
+            9482,
+            2671,
+            2280,
+            1328
+          ],
+          [
+            58,
+            20,
+            15,
+            54
+          ],
+          [
+            14,
+            22,
+            25,
+            34
+          ],
+          [
+            466,
+            837,
+            456,
+            2238
+          ]
+        ]
+      },
+      "test_per_disaster": {
+        "santa-rosa-wildfire": {
+          "n": 10000,
+          "accuracy": 0.6098,
+          "macro_f1": 0.36077327984677465,
+          "damage_f1": 0.021148151749757295,
+          "scored_classes": [
+            "no-damage",
+            "minor-damage",
+            "major-damage",
+            "destroyed"
+          ],
+          "ordinal_mae": 0.7724,
+          "per_class": {
+            "no-damage": {
+              "precision": 0.9521876409562472,
+              "recall": 0.5851697851697851,
+              "f1": 0.7248690874753198,
+              "support": 7215
+            },
+            "minor-damage": {
+              "precision": 0.004827031375703942,
+              "recall": 0.09375,
+              "f1": 0.00918133129303749,
+              "support": 64
+            },
+            "major-damage": {
+              "precision": 0.006630500301386378,
+              "recall": 0.25,
+              "f1": 0.012918379330593071,
+              "support": 44
+            },
+            "destroyed": {
+              "precision": 0.6978228228228228,
+              "recall": 0.6944340679865522,
+              "f1": 0.6961243212881484,
+              "support": 2677
+            }
+          },
+          "confusion_matrix": [
+            [
+              4222,
+              789,
+              1459,
+              745
+            ],
+            [
+              13,
+              6,
+              9,
+              36
+            ],
+            [
+              3,
+              6,
+              11,
+              24
+            ],
+            [
+              196,
+              442,
+              180,
+              1859
+            ]
+          ]
+        },
+        "socal-fire": {
+          "n": 10000,
+          "accuracy": 0.5667,
+          "macro_f1": 0.2770591155089125,
+          "damage_f1": 0.030426983623123384,
+          "scored_classes": [
+            "no-damage",
+            "minor-damage",
+            "major-damage",
+            "destroyed"
+          ],
+          "ordinal_mae": 0.7284,
+          "per_class": {
+            "no-damage": {
+              "precision": 0.941639813820265,
+              "recall": 0.6154926281301194,
+              "f1": 0.7444098499858477,
+              "support": 8546
+            },
+            "minor-damage": {
+              "precision": 0.006068487212830516,
+              "recall": 0.1686746987951807,
+              "f1": 0.011715481171548118,
+              "support": 83
+            },
+            "major-damage": {
+              "precision": 0.012533572068039392,
+              "recall": 0.27450980392156865,
+              "f1": 0.02397260273972603,
+              "support": 51
+            },
+            "destroyed": {
+              "precision": 0.38282828282828285,
+              "recall": 0.2871212121212121,
+              "f1": 0.3281385281385282,
+              "support": 1320
+            }
+          },
+          "confusion_matrix": [
+            [
+              5260,
+              1882,
+              821,
+              583
+            ],
+            [
+              45,
+              14,
+              6,
+              18
+            ],
+            [
+              11,
+              16,
+              14,
+              10
+            ],
+            [
+              270,
+              395,
+              276,
+              379
+            ]
+          ]
+        }
+      }
+    },
+    "gbdt_features": {
+      "val": {
+        "n": 6112,
+        "accuracy": 0.694371727748691,
+        "macro_f1": 0.536995965233925,
+        "damage_f1": 0.4873102826739707,
+        "scored_classes": [
+          "no-damage",
+          "minor-damage",
+          "major-damage",
+          "destroyed"
+        ],
+        "ordinal_mae": 0.4973821989528796,
+        "per_class": {
+          "no-damage": {
+            "precision": 0.9137398145546501,
+            "recall": 0.7273540594945203,
+            "f1": 0.8099626400996264,
+            "support": 4471
+          },
+          "minor-damage": {
+            "precision": 0.340607210626186,
+            "recall": 0.5557275541795665,
+            "f1": 0.42235294117647065,
+            "support": 646
+          },
+          "major-damage": {
+            "precision": 0.4938036224976168,
+            "recall": 0.6515723270440251,
+            "f1": 0.561822125813449,
+            "support": 795
+          },
+          "destroyed": {
+            "precision": 0.25555555555555554,
+            "recall": 0.575,
+            "f1": 0.35384615384615387,
+            "support": 200
+          }
+        },
+        "confusion_matrix": [
+          [
+            3252,
+            554,
+            443,
+            222
+          ],
+          [
+            153,
+            359,
+            71,
+            63
+          ],
+          [
+            126,
+            101,
+            518,
+            50
+          ],
+          [
+            28,
+            40,
+            17,
+            115
+          ]
+        ]
+      },
+      "test": {
+        "n": 20000,
+        "accuracy": 0.691,
+        "macro_f1": 0.3557824813137622,
+        "damage_f1": 0.0334206522838101,
+        "scored_classes": [
+          "no-damage",
+          "minor-damage",
+          "major-damage",
+          "destroyed"
+        ],
+        "ordinal_mae": 0.5485,
+        "per_class": {
+          "no-damage": {
+            "precision": 0.9352125837097025,
+            "recall": 0.7620074868345917,
+            "f1": 0.8397720518826698,
+            "support": 15761
+          },
+          "minor-damage": {
+            "precision": 0.007609823590453131,
+            "recall": 0.14965986394557823,
+            "f1": 0.01448321263989467,
+            "support": 147
+          },
+          "major-damage": {
+            "precision": 0.011049723756906077,
+            "recall": 0.21052631578947367,
+            "f1": 0.02099737532808399,
+            "support": 95
+          },
+          "destroyed": {
+            "precision": 0.7195767195767195,
+            "recall": 0.4423317488116087,
+            "f1": 0.5478772854044004,
+            "support": 3997
+          }
+        },
+        "confusion_matrix": [
+          [
+            12010,
+            1983,
+            1120,
+            648
+          ],
+          [
+            71,
+            22,
+            30,
+            24
+          ],
+          [
+            27,
+            31,
+            20,
+            17
+          ],
+          [
+            734,
+            855,
+            640,
+            1768
+          ]
+        ]
+      },
+      "test_per_disaster": {
+        "santa-rosa-wildfire": {
+          "n": 10000,
+          "accuracy": 0.7062,
+          "macro_f1": 0.38611561121763205,
+          "damage_f1": 0.03688985947227503,
+          "scored_classes": [
+            "no-damage",
+            "minor-damage",
+            "major-damage",
+            "destroyed"
+          ],
+          "ordinal_mae": 0.5336,
+          "per_class": {
+            "no-damage": {
+              "precision": 0.935692412385165,
+              "recall": 0.7623007623007623,
+              "f1": 0.8401435881768884,
+              "support": 7215
+            },
+            "minor-damage": {
+              "precision": 0.011111111111111112,
+              "recall": 0.203125,
+              "f1": 0.021069692058346842,
+              "support": 64
+            },
+            "major-damage": {
+              "precision": 0.008955223880597015,
+              "recall": 0.20454545454545456,
+              "f1": 0.017159199237368923,
+              "support": 44
+            },
+            "destroyed": {
+              "precision": 0.7909604519774012,
+              "recall": 0.57527082555099,
+              "f1": 0.666089965397924,
+              "support": 2677
+            }
+          },
+          "confusion_matrix": [
+            [
+              5500,
+              781,
+              555,
+              379
+            ],
+            [
+              20,
+              13,
+              15,
+              16
+            ],
+            [
+              13,
+              10,
+              9,
+              12
+            ],
+            [
+              345,
+              366,
+              426,
+              1540
+            ]
+          ]
+        },
+        "socal-fire": {
+          "n": 10000,
+          "accuracy": 0.6758,
+          "macro_f1": 0.2810793758564471,
+          "damage_f1": 0.027713170738392648,
+          "scored_classes": [
+            "no-damage",
+            "minor-damage",
+            "major-damage",
+            "destroyed"
+          ],
+          "ordinal_mae": 0.5634,
+          "per_class": {
+            "no-damage": {
+              "precision": 0.9348075818495117,
+              "recall": 0.7617598876667446,
+              "f1": 0.8394584139264989,
+              "support": 8546
+            },
+            "minor-damage": {
+              "precision": 0.005229517722254503,
+              "recall": 0.10843373493975904,
+              "f1": 0.009977827050997782,
+              "support": 83
+            },
+            "major-damage": {
+              "precision": 0.013664596273291925,
+              "recall": 0.21568627450980393,
+              "f1": 0.02570093457943925,
+              "support": 51
+            },
+            "destroyed": {
+              "precision": 0.4470588235294118,
+              "recall": 0.17272727272727273,
+              "f1": 0.24918032786885244,
+              "support": 1320
+            }
+          },
+          "confusion_matrix": [
+            [
+              6510,
+              1202,
+              565,
+              269
+            ],
+            [
+              51,
+              9,
+              15,
+              8
+            ],
+            [
+              14,
+              21,
+              11,
+              5
+            ],
+            [
+              389,
+              489,
+              214,
+              228
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

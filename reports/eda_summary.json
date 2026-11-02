@@ -1,0 +1,18 @@
+{
+  "buildings": 159794,
+  "tiles": 2241,
+  "disasters": 10,
+  "class_counts": {
+    "no-damage": 117426,
+    "minor-damage": 14980,
+    "major-damage": 14161,
+    "destroyed": 13227
+  },
+  "class_fraction": {
+    "no-damage": 0.7348586304867517,
+    "minor-damage": 0.09374569758564151,
+    "major-damage": 0.0886203486989499,
+    "destroyed": 0.0827753232286569
+  },
+  "median_area_px2": 665.5000084678177
+}

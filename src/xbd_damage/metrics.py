@@ -36,19 +36,26 @@ def harmonic_mean(values: np.ndarray, eps: float = 1e-9) -> float:
 def summarize(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     """Metrics given ground-truth building footprints.
 
-    - ``damage_f1``: harmonic mean of the four per-class F1 scores (xView2 damage score,
+    - ``damage_f1``: harmonic mean of the per-class F1 scores (xView2 damage score,
       here computed on given footprints, i.e. without the localisation term).
     - ``macro_f1``: arithmetic mean of per-class F1.
     - ``ordinal_mae``: mean |true - pred| on the 0..3 damage scale (errors by 3 hurt more than by 1).
+
+    Both F1 averages only use classes that occur in ``y_true`` (listed in ``scored_classes``): a class
+    with no test buildings has F1 = 0 by construction and would otherwise drag the score down (or zero
+    the harmonic mean) for something the model cannot be tested on. Wrong predictions *into* such a
+    class still count, because they lower the recall of the class the building really belongs to.
     """
     y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
     cm = confusion_matrix(y_true, y_pred)
     prec, rec, f1 = per_class_prf(cm)
+    present = cm.sum(1) > 0
     return {
         "n": int(len(y_true)),
         "accuracy": float((y_true == y_pred).mean()) if len(y_true) else float("nan"),
-        "macro_f1": float(f1.mean()),
-        "damage_f1": harmonic_mean(f1),
+        "macro_f1": float(f1[present].mean()) if present.any() else float("nan"),
+        "damage_f1": harmonic_mean(f1[present]) if present.any() else float("nan"),
+        "scored_classes": [DAMAGE_CLASSES[i] for i in range(K) if present[i]],
         "ordinal_mae": float(np.abs(y_true - y_pred).mean()) if len(y_true) else float("nan"),
         "per_class": {
             DAMAGE_CLASSES[i]: {"precision": float(prec[i]), "recall": float(rec[i]),

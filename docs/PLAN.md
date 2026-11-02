@@ -26,7 +26,7 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
 ## Open tasks (good small commits)
 
 - [ ] Run EDA on real xBD and commit the figures to `reports/figures/`
-- [ ] Fill in `docs/EXPERIMENT_LOG.md` with the first baseline numbers
+- [x] Fill in `docs/EXPERIMENT_LOG.md` with the first baseline numbers
 - [ ] Grad-CAM / saliency maps for the siamese model
 - [ ] Multiple seeds + confidence intervals
 - [ ] Robustness: noise / blur / brightness shifts at test time, label-noise training
