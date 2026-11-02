@@ -45,15 +45,18 @@ def plot_confusion(cm: np.ndarray, path: Path, title: str) -> None:
 def f1_by_area(y, pred, area, path: Path) -> dict:
     edges = np.quantile(area, [0, 0.25, 0.5, 0.75, 1.0])
     bins = np.clip(np.searchsorted(edges, area, side="right") - 1, 0, 3)
-    labels, scores, accs = [], [], []
+    labels, scores, accs, counts, class_f1 = [], [], [], [], []
     for b in range(4):
         m = bins == b
         labels.append(f"Q{b + 1}\n{edges[b]:.0f}-{edges[b + 1]:.0f}px²")
+        counts.append(np.bincount(y[m], minlength=4).tolist())  # class mix differs by size
         if m.sum() == 0:
-            scores.append(0.0), accs.append(0.0)
+            scores.append(0.0), accs.append(0.0), class_f1.append([0.0] * 4)
             continue
-        scores.append(summarize(y[m], pred[m])["macro_f1"])
+        s = summarize(y[m], pred[m])
+        scores.append(s["macro_f1"])
         accs.append(float((y[m] == pred[m]).mean()))
+        class_f1.append([s["per_class"][c]["f1"] for c in DAMAGE_CLASSES])
     x = np.arange(4)
     fig, ax = plt.subplots(figsize=(6.5, 4))
     ax.bar(x - 0.2, scores, 0.4, label="macro-F1")
@@ -64,16 +67,23 @@ def f1_by_area(y, pred, area, path: Path) -> dict:
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
-    return {"quartile_edges": edges.tolist(), "macro_f1": scores, "accuracy": accs}
+    return {"quartile_edges": edges.tolist(), "macro_f1": scores, "accuracy": accs,
+            "class_counts": counts, "per_class_f1": class_f1}
+
+
+def most_confident_errors(probs: np.ndarray, y: np.ndarray, k: int = 12) -> np.ndarray:
+    """Indices of the k wrong predictions with the highest predicted-class probability."""
+    pred = probs.argmax(1)
+    wrong = np.flatnonzero(pred != y)
+    return wrong[np.argsort(-probs[wrong, pred[wrong]], kind="stable")][:k]
 
 
 def error_gallery(shards: str, pred_npz, path: Path, k: int = 12) -> None:
     probs, y = pred_npz["probs"], pred_npz["y"]
     pred = probs.argmax(1)
-    wrong = np.flatnonzero(pred != y)
+    wrong = most_confident_errors(probs, y, k)
     if len(wrong) == 0:
         return
-    wrong = wrong[np.argsort(-probs[wrong, pred[wrong]])][:k]  # most confident mistakes first
     data = load_shards(shards, sorted(set(pred_npz["disaster"].tolist())))
     key = {(t, u): i for i, (t, u) in enumerate(zip(data["tile_id"], data["uid"]))}
     cols = 6
@@ -134,7 +144,12 @@ def main() -> None:
     # adjacent-class confusion: how much of the error is "off by one level"?
     err = pred != y
     report["errors"] = {"n_errors": int(err.sum()),
-                        "frac_off_by_one": float((np.abs(pred - y)[err] == 1).mean()) if err.any() else 0.0}
+                        "frac_off_by_one": float((np.abs(pred - y)[err] == 1).mean()) if err.any() else 0.0,
+                        "most_confident": [
+                            {"uid": str(z["uid"][i]), "tile_id": str(z["tile_id"][i]),
+                             "true": DAMAGE_CLASSES[y[i]], "pred": DAMAGE_CLASSES[pred[i]],
+                             "prob": float(probs[i, pred[i]]), "area": float(z["area"][i])}
+                            for i in most_confident_errors(probs, y)]}
     if args.shards:
         error_gallery(args.shards, z, out / "error_gallery.png")
     save_json(report, out / "analysis.json")

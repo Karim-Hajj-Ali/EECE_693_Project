@@ -1,0 +1,222 @@
+{
+  "run": "D:\\xbd_work\\runs\\early_michael",
+  "model": "early",
+  "modes": {
+    "original": {
+      "n": 10000,
+      "accuracy": 0.5814,
+      "macro_f1": 0.35195642131196136,
+      "damage_f1": 0.24497524438801235,
+      "scored_classes": [
+        "no-damage",
+        "minor-damage",
+        "major-damage",
+        "destroyed"
+      ],
+      "ordinal_mae": 0.5369,
+      "per_class": {
+        "no-damage": {
+          "precision": 0.7220583898554999,
+          "recall": 0.7502681170522445,
+          "f1": 0.7358930047336388,
+          "support": 6527
+        },
+        "minor-damage": {
+          "precision": 0.3033080908728577,
+          "recall": 0.3326048951048951,
+          "f1": 0.3172816343548051,
+          "support": 2288
+        },
+        "major-damage": {
+          "precision": 0.21568627450980393,
+          "recall": 0.10304449648711944,
+          "f1": 0.13946117274167988,
+          "support": 854
+        },
+        "destroyed": {
+          "precision": 0.22591362126245848,
+          "recall": 0.2054380664652568,
+          "f1": 0.21518987341772153,
+          "support": 331
+        }
+      },
+      "confusion_matrix": [
+        [
+          4897,
+          1363,
+          148,
+          119
+        ],
+        [
+          1353,
+          761,
+          102,
+          72
+        ],
+        [
+          458,
+          266,
+          88,
+          42
+        ],
+        [
+          74,
+          119,
+          70,
+          68
+        ]
+      ],
+      "frac_pred_changed": 0.0,
+      "pred_counts": [
+        6782,
+        2509,
+        408,
+        301
+      ]
+    },
+    "zeros": {
+      "n": 10000,
+      "accuracy": 0.6502,
+      "macro_f1": 0.26196909020940085,
+      "damage_f1": 0.05494341047049638,
+      "scored_classes": [
+        "no-damage",
+        "minor-damage",
+        "major-damage",
+        "destroyed"
+      ],
+      "ordinal_mae": 0.4835,
+      "per_class": {
+        "no-damage": {
+          "precision": 0.675740680004373,
+          "recall": 0.9469894285276543,
+          "f1": 0.7886946535664157,
+          "support": 6527
+        },
+        "minor-damage": {
+          "precision": 0.38058748403575987,
+          "recall": 0.13024475524475523,
+          "f1": 0.19407359166395308,
+          "support": 2288
+        },
+        "major-damage": {
+          "precision": 0.30158730158730157,
+          "recall": 0.02224824355971897,
+          "f1": 0.04143947655398037,
+          "support": 854
+        },
+        "destroyed": {
+          "precision": 0.5714285714285714,
+          "recall": 0.012084592145015106,
+          "f1": 0.023668639053254437,
+          "support": 331
+        }
+      },
+      "confusion_matrix": [
+        [
+          6181,
+          325,
+          18,
+          3
+        ],
+        [
+          1972,
+          298,
+          18,
+          0
+        ],
+        [
+          699,
+          136,
+          19,
+          0
+        ],
+        [
+          295,
+          24,
+          8,
+          4
+        ]
+      ],
+      "frac_pred_changed": 0.3487,
+      "pred_counts": [
+        9147,
+        783,
+        63,
+        7
+      ]
+    },
+    "shuffled": {
+      "n": 10000,
+      "accuracy": 0.5044,
+      "macro_f1": 0.3248485431204087,
+      "damage_f1": 0.23714397610215063,
+      "scored_classes": [
+        "no-damage",
+        "minor-damage",
+        "major-damage",
+        "destroyed"
+      ],
+      "ordinal_mae": 0.654,
+      "per_class": {
+        "no-damage": {
+          "precision": 0.7218152581740218,
+          "recall": 0.6189673663244982,
+          "f1": 0.6664467172550314,
+          "support": 6527
+        },
+        "minor-damage": {
+          "precision": 0.2660148347943358,
+          "recall": 0.34484265734265734,
+          "f1": 0.300342596117244,
+          "support": 2288
+        },
+        "major-damage": {
+          "precision": 0.14583333333333334,
+          "recall": 0.18032786885245902,
+          "f1": 0.1612565445026178,
+          "support": 854
+        },
+        "destroyed": {
+          "precision": 0.16010498687664043,
+          "recall": 0.18429003021148035,
+          "f1": 0.17134831460674155,
+          "support": 331
+        }
+      },
+      "confusion_matrix": [
+        [
+          4040,
+          1781,
+          543,
+          163
+        ],
+        [
+          1126,
+          789,
+          273,
+          100
+        ],
+        [
+          361,
+          282,
+          154,
+          57
+        ],
+        [
+          70,
+          114,
+          86,
+          61
+        ]
+      ],
+      "frac_pred_changed": 0.364,
+      "pred_counts": [
+        5597,
+        2966,
+        1056,
+        381
+      ]
+    }
+  }
+}

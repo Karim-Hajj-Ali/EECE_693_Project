@@ -83,6 +83,58 @@
       0.5561775289884047,
       0.6396,
       0.618
+    ],
+    "class_counts": [
+      [
+        1745,
+        418,
+        147,
+        189
+      ],
+      [
+        1567,
+        654,
+        214,
+        66
+      ],
+      [
+        1677,
+        597,
+        195,
+        31
+      ],
+      [
+        1538,
+        619,
+        298,
+        45
+      ]
+    ],
+    "per_class_f1": [
+      [
+        0.6871929249918114,
+        0.33000767459708363,
+        0.055045871559633024,
+        0.3584905660377359
+      ],
+      [
+        0.7008928571428572,
+        0.35699517574086836,
+        0.12811387900355872,
+        0.22388059701492535
+      ],
+      [
+        0.7857142857142857,
+        0.2507583417593529,
+        0.11895910780669146,
+        0.3043478260869565
+      ],
+      [
+        0.770374449339207,
+        0.24009060022650058,
+        0.14215686274509803,
+        0.2857142857142857
+      ]
     ]
   },
   "per_disaster": {
@@ -154,6 +206,104 @@
   },
   "errors": {
     "n_errors": 4119,
-    "frac_off_by_one": 0.7676620538965768
+    "frac_off_by_one": 0.7676620538965768,
+    "most_confident": [
+      {
+        "uid": "dbc5d82b-e58f-4062-8fac-eb5e035bbcc2",
+        "tile_id": "hurricane-michael_00000286",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 1.0,
+        "area": 859.797119140625
+      },
+      {
+        "uid": "2541027f-ec67-419d-ae64-637d2271ae42",
+        "tile_id": "hurricane-michael_00000205",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.999995231628418,
+        "area": 1004.224365234375
+      },
+      {
+        "uid": "0d88899e-7763-4076-be0d-38a2238177dd",
+        "tile_id": "hurricane-michael_00000287",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.999988317489624,
+        "area": 3238.717041015625
+      },
+      {
+        "uid": "1d80f1bc-a1ae-40e0-8615-5076c1f209e5",
+        "tile_id": "hurricane-michael_00000475",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.9999861717224121,
+        "area": 1808.622802734375
+      },
+      {
+        "uid": "18b7d8a3-c23c-475f-8f26-257101326611",
+        "tile_id": "hurricane-michael_00000142",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.999984860420227,
+        "area": 1255.5
+      },
+      {
+        "uid": "28c95639-f1e5-4a7b-8fa5-897cfff5b00f",
+        "tile_id": "hurricane-michael_00000118",
+        "true": "major-damage",
+        "pred": "no-damage",
+        "prob": 0.9999790191650391,
+        "area": 4978.900390625
+      },
+      {
+        "uid": "80b846e6-14b6-46c9-8441-b5b71292ea35",
+        "tile_id": "hurricane-michael_00000492",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.9999785423278809,
+        "area": 1245.1600341796875
+      },
+      {
+        "uid": "01b46695-2de2-495f-b465-d3e2adc0ed44",
+        "tile_id": "hurricane-michael_00000492",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.9999774694442749,
+        "area": 1200.370361328125
+      },
+      {
+        "uid": "9447dfae-bb85-4dc9-9883-65497b8e1b29",
+        "tile_id": "hurricane-michael_00000217",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.9999725818634033,
+        "area": 1794.5782470703125
+      },
+      {
+        "uid": "4408cd68-c874-4358-baff-c1bd1ca7c9e3",
+        "tile_id": "hurricane-michael_00000482",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.9999614953994751,
+        "area": 907.9487915039062
+      },
+      {
+        "uid": "0f7e202b-1a66-47d9-957c-ff3daeeb17ba",
+        "tile_id": "hurricane-michael_00000246",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.9999610185623169,
+        "area": 1562.699951171875
+      },
+      {
+        "uid": "6ea448a7-7b35-43d6-82d5-2b9ea6111da6",
+        "tile_id": "hurricane-michael_00000402",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.999957799911499,
+        "area": 1994.6873779296875
+      }
+    ]
   }
 }

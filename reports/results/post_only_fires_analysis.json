@@ -1,0 +1,374 @@
+{
+  "overall": {
+    "n": 20000,
+    "accuracy": 0.61765,
+    "macro_f1": 0.36263511602920684,
+    "damage_f1": 0.048354757454252134,
+    "scored_classes": [
+      "no-damage",
+      "minor-damage",
+      "major-damage",
+      "destroyed"
+    ],
+    "ordinal_mae": 0.6153,
+    "per_class": {
+      "no-damage": {
+        "precision": 0.957366133357995,
+        "recall": 0.6568111160459361,
+        "f1": 0.7791073982087755,
+        "support": 15761
+      },
+      "minor-damage": {
+        "precision": 0.014771048744460856,
+        "recall": 0.272108843537415,
+        "f1": 0.028021015761821366,
+        "support": 147
+      },
+      "major-damage": {
+        "precision": 0.01157675387821255,
+        "recall": 0.5263157894736842,
+        "f1": 0.022655188038060717,
+        "support": 95
+      },
+      "destroyed": {
+        "precision": 0.8847222222222222,
+        "recall": 0.47810858143607704,
+        "f1": 0.6207568621081696,
+        "support": 3997
+      }
+    },
+    "confusion_matrix": [
+      [
+        10352,
+        2234,
+        2956,
+        219
+      ],
+      [
+        38,
+        40,
+        52,
+        17
+      ],
+      [
+        14,
+        18,
+        50,
+        13
+      ],
+      [
+        409,
+        416,
+        1261,
+        1911
+      ]
+    ]
+  },
+  "by_area": {
+    "quartile_edges": [
+      19.091415405273438,
+      446.4532699584961,
+      1013.2160339355469,
+      1490.0232238769531,
+      60506.11328125
+    ],
+    "macro_f1": [
+      0.30586261888469024,
+      0.38314669894756187,
+      0.3973353333893395,
+      0.3664777089913122
+    ],
+    "accuracy": [
+      0.4962,
+      0.6502,
+      0.701,
+      0.6232
+    ],
+    "class_counts": [
+      [
+        3730,
+        70,
+        40,
+        1160
+      ],
+      [
+        3956,
+        33,
+        19,
+        992
+      ],
+      [
+        4073,
+        15,
+        9,
+        903
+      ],
+      [
+        4002,
+        29,
+        27,
+        942
+      ]
+    ],
+    "per_class_f1": [
+      [
+        0.6899830220713075,
+        0.03675675675675676,
+        0.02377622377622378,
+        0.47293447293447294
+      ],
+      [
+        0.7994056463595839,
+        0.02766798418972332,
+        0.020304568527918784,
+        0.6852085967130216
+      ],
+      [
+        0.8335436825129716,
+        0.0199203187250996,
+        0.004305705059203445,
+        0.7315716272600834
+      ],
+      [
+        0.7791294152132493,
+        0.02386117136659436,
+        0.04352806414662085,
+        0.6193921852387844
+      ]
+    ]
+  },
+  "per_disaster": {
+    "santa-rosa-wildfire": {
+      "n": 10000,
+      "accuracy": 0.6405,
+      "macro_f1": 0.38642168778549923,
+      "damage_f1": 0.03262502105448308,
+      "scored_classes": [
+        "no-damage",
+        "minor-damage",
+        "major-damage",
+        "destroyed"
+      ],
+      "ordinal_mae": 0.6162,
+      "per_class": {
+        "no-damage": {
+          "precision": 0.9363978601149198,
+          "recall": 0.655024255024255,
+          "f1": 0.7708367313651933,
+          "support": 7215
+        },
+        "minor-damage": {
+          "precision": 0.01038961038961039,
+          "recall": 0.125,
+          "f1": 0.019184652278177457,
+          "support": 64
+        },
+        "major-damage": {
+          "precision": 0.007506255212677231,
+          "recall": 0.4090909090909091,
+          "f1": 0.014742014742014743,
+          "support": 44
+        },
+        "destroyed": {
+          "precision": 0.9260504201680673,
+          "recall": 0.6174822562570041,
+          "f1": 0.7409233527566115,
+          "support": 2677
+        }
+      },
+      "confusion_matrix": [
+        [
+          4726,
+          699,
+          1683,
+          107
+        ],
+        [
+          17,
+          8,
+          26,
+          13
+        ],
+        [
+          11,
+          3,
+          18,
+          12
+        ],
+        [
+          293,
+          60,
+          671,
+          1653
+        ]
+      ]
+    },
+    "socal-fire": {
+      "n": 10000,
+      "accuracy": 0.5948,
+      "macro_f1": 0.2886850088232845,
+      "damage_f1": 0.05974834735631084,
+      "scored_classes": [
+        "no-damage",
+        "minor-damage",
+        "major-damage",
+        "destroyed"
+      ],
+      "ordinal_mae": 0.6144,
+      "per_class": {
+        "no-damage": {
+          "precision": 0.9757197363857093,
+          "recall": 0.6583196817224433,
+          "f1": 0.786193404136389,
+          "support": 8546
+        },
+        "minor-damage": {
+          "precision": 0.016511867905056758,
+          "recall": 0.3855421686746988,
+          "f1": 0.03166749134092033,
+          "support": 83
+        },
+        "major-damage": {
+          "precision": 0.01665799062988027,
+          "recall": 0.6274509803921569,
+          "f1": 0.032454361054766734,
+          "support": 51
+        },
+        "destroyed": {
+          "precision": 0.688,
+          "recall": 0.19545454545454546,
+          "f1": 0.30442477876106194,
+          "support": 1320
+        }
+      },
+      "confusion_matrix": [
+        [
+          5626,
+          1535,
+          1273,
+          112
+        ],
+        [
+          21,
+          32,
+          26,
+          4
+        ],
+        [
+          3,
+          15,
+          32,
+          1
+        ],
+        [
+          116,
+          356,
+          590,
+          258
+        ]
+      ]
+    }
+  },
+  "errors": {
+    "n_errors": 7647,
+    "frac_off_by_one": 0.4728651758859684,
+    "most_confident": [
+      {
+        "uid": "f69a2ee9-faee-4163-b3cf-37a4e084f70e",
+        "tile_id": "santa-rosa-wildfire_00000011",
+        "true": "destroyed",
+        "pred": "no-damage",
+        "prob": 0.9996216297149658,
+        "area": 1029.0438232421875
+      },
+      {
+        "uid": "7debb5e4-17f6-4db9-bac7-d21bb89c677e",
+        "tile_id": "santa-rosa-wildfire_00000096",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.9992586970329285,
+        "area": 3293.66259765625
+      },
+      {
+        "uid": "52ec1598-033c-4ea3-beb3-e551eb6225be",
+        "tile_id": "santa-rosa-wildfire_00000149",
+        "true": "no-damage",
+        "pred": "major-damage",
+        "prob": 0.9983069896697998,
+        "area": 924.7593994140625
+      },
+      {
+        "uid": "d0f463ff-9d26-4617-817d-bb9be3524371",
+        "tile_id": "socal-fire_00001135",
+        "true": "destroyed",
+        "pred": "minor-damage",
+        "prob": 0.9973166584968567,
+        "area": 163.15966796875
+      },
+      {
+        "uid": "1ccb635f-c145-4f9c-9352-3ad109bc6058",
+        "tile_id": "santa-rosa-wildfire_00000220",
+        "true": "destroyed",
+        "pred": "no-damage",
+        "prob": 0.9970588684082031,
+        "area": 1499.594970703125
+      },
+      {
+        "uid": "b5daaeca-a229-4518-8865-0e8b5c18b59b",
+        "tile_id": "socal-fire_00000657",
+        "true": "destroyed",
+        "pred": "minor-damage",
+        "prob": 0.9968357682228088,
+        "area": 249.41554260253906
+      },
+      {
+        "uid": "4d231fa3-dc77-4054-959c-46dc8b0d0d74",
+        "tile_id": "socal-fire_00000692",
+        "true": "destroyed",
+        "pred": "minor-damage",
+        "prob": 0.9967028498649597,
+        "area": 254.8780517578125
+      },
+      {
+        "uid": "66ac8d42-8005-4c91-ab0c-de2bf44e5f76",
+        "tile_id": "socal-fire_00000469",
+        "true": "destroyed",
+        "pred": "no-damage",
+        "prob": 0.9963064193725586,
+        "area": 78.22467041015625
+      },
+      {
+        "uid": "d90fa3be-342b-480d-bd78-e719b1a34649",
+        "tile_id": "socal-fire_00000912",
+        "true": "minor-damage",
+        "pred": "no-damage",
+        "prob": 0.9962924122810364,
+        "area": 184.8668670654297
+      },
+      {
+        "uid": "23aee2aa-519e-4b7f-b677-20c01225dac5",
+        "tile_id": "santa-rosa-wildfire_00000063",
+        "true": "no-damage",
+        "pred": "major-damage",
+        "prob": 0.9962627291679382,
+        "area": 902.0042114257812
+      },
+      {
+        "uid": "fc791c38-e51e-4969-a0d6-069e47dcda0b",
+        "tile_id": "santa-rosa-wildfire_00000225",
+        "true": "no-damage",
+        "pred": "major-damage",
+        "prob": 0.996046245098114,
+        "area": 862.0001831054688
+      },
+      {
+        "uid": "ccac6a57-28e3-4ff4-9106-6cc383266e5a",
+        "tile_id": "socal-fire_00001075",
+        "true": "destroyed",
+        "pred": "no-damage",
+        "prob": 0.9959744811058044,
+        "area": 1272.227783203125
+      }
+    ]
+  }
+}

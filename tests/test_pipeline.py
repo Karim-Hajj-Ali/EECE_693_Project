@@ -70,6 +70,62 @@ def test_paired_bootstrap_sign_and_identity():
     assert same["accuracy"]["diff"] == 0.0 and same["accuracy"]["ci95"] == [0.0, 0.0]
 
 
+def test_most_confident_errors_and_area_breakdown(tmp_path):
+    from xbd_damage.evaluate import f1_by_area, most_confident_errors
+
+    y = np.array([0, 1, 2, 3, 0, 1, 2, 3])
+    probs = np.full((8, 4), 0.1)
+    probs[np.arange(8), y] = 0.7  # all correct ...
+    probs[1] = [0.9, 0.05, 0.03, 0.02]  # ... except: wrong with p=0.9
+    probs[6] = [0.1, 0.6, 0.2, 0.1]  # wrong with p=0.6
+    assert most_confident_errors(probs, y).tolist() == [1, 6]
+    assert most_confident_errors(probs, y, k=1).tolist() == [1]
+    area = np.arange(8, dtype=float)
+    r = f1_by_area(y, probs.argmax(1), area, tmp_path / "a.png")
+    assert sum(sum(c) for c in r["class_counts"]) == 8 and len(r["per_class_f1"]) == 4
+
+
+def test_knn_sources_and_neighbour_summary():
+    from xbd_damage.major_analysis import knn_sources, neighbour_summary
+
+    bank = np.eye(4, dtype=np.float32)  # 4 orthogonal unit vectors
+    query = np.array([[0.9, 0.1, 0, 0], [0, 0, 0.2, 0.8]], dtype=np.float32)
+    idx = knn_sources(query, bank, k=1, chunk=1)
+    assert idx.ravel().tolist() == [0, 3]
+    s = neighbour_summary(idx, np.array(["flood", "flood", "wind", "wind"]), np.array([2, 0, 2, 0]), ["flood"])
+    assert s["group_share"] == 0.5 and s["group_major_share"] == 0.5 and s["other_major_share"] == 0.0
+    assert neighbour_summary(np.zeros((0, 1), dtype=int), np.array([]), np.array([]), ["flood"]) == {"n": 0}
+
+
+def test_derangement_has_no_fixed_points():
+    from xbd_damage.pre_ablation import derangement
+
+    for n, seed in [(2, 0), (5, 1), (1000, 3)]:
+        p = derangement(n, seed)
+        assert sorted(p.tolist()) == list(range(n)) and not (p == np.arange(n)).any()
+
+
+def test_pre_ablation_only_changes_pre(synth_index):
+    import torch
+
+    from xbd_damage.datasets import MEAN, STD, CropPairs
+    from xbd_damage.pre_ablation import PreAblated
+
+    d = synth_index[synth_index.disaster == "synth-disaster-a"]
+    shard = build_shard(d, size=16, context=1.5)
+    shard["disaster"] = np.full(len(d), "a")
+    base = CropPairs(shard, np.ones(len(d), dtype=bool))
+    for mode in ("zeros", "shuffled"):
+        ds = PreAblated(base, mode, seed=0)
+        pre, post, y = ds[0]
+        pre0, post0, y0 = base[0]
+        assert torch.equal(post, post0) and y == y0
+        if mode == "zeros":
+            assert torch.allclose(pre, ((torch.zeros(3, 1, 1) - MEAN) / STD).expand_as(pre))
+        else:
+            assert torch.equal(pre, base[int(ds.perm[0])][0])
+
+
 def test_split_no_leakage_and_unseen_test():
     disasters = np.array(["a"] * 50 + ["b"] * 50 + ["c"] * 50)
     tiles = np.array([f"{d}_{i // 5}" for i, d in enumerate(disasters)])

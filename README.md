@@ -57,6 +57,8 @@ src/xbd_damage/
   train.py      training + evaluation on unseen disasters
   evaluate.py   post-hoc error analysis
   compare.py    comparison table across runs + paired tile-level bootstrap between models
+  pre_ablation.py   test-time check whether a model uses the pre image (black / shuffled pre crop)
+  major_analysis.py which training disasters supply each class; nearest-neighbour diagnosis of a class
   eda.py        dataset statistics and figures
   synth.py      synthetic xBD-format data for smoke tests only
 tests/          pytest suite

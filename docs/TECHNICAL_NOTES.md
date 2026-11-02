@@ -224,10 +224,127 @@ Caveats to state in the report:
 1. **One training seed per model.** The bootstrap only covers which test buildings we happen to have,
    not the randomness of training. Differences of ~0.02 macro-F1 could change with another seed, so
    multiple seeds are needed before claiming one model is better.
-2. **One test disaster.** The pre image might matter more for other disaster types (e.g. fires, where
-   whole buildings disappear). This should be re-checked on the fires setting.
+2. **One test disaster.** The pre image might matter more for other disaster types. On the fires it
+   does help (Section 9).
 3. Possible reasons the pre image didn't help here, **not yet tested**: crops are only 64x64 px
    (upsampled to 128), so fine roof changes may be lost; pre and post images may be slightly
    misaligned, which makes pixel-level change noisy; and all three models overfit the training
    disasters to the same degree (val ~0.80 vs test ~0.35-0.37), so the main bottleneck may be the
    shift between disasters rather than the input.
+
+## 8. Do the fusion models actually use the pre image? (test-time ablation)
+
+Without retraining, we scored the test set again with the pre crop replaced by (a) a black image or
+(b) the pre crop of a *different* random test building, and counted how many predictions change.
+(b) is the cleaner test: the input still looks like a normal satellite image, just of the wrong
+place. (a) is an unusual input, so part of its effect is just "strange input". post_only was
+included as a sanity check: as expected, nothing changes (it never sees the pre image).
+
+| model (test) | normal macro-F1 | black pre | other building's pre | predictions changed (other pre) |
+|--------------|-----------------|-----------|----------------------|---------------------------------|
+| early (michael) | 0.3520 | 0.2620 (−0.090) | 0.3248 (−0.027) | 36.4% |
+| siamese (michael) | 0.3554 | 0.3242 (−0.031) | 0.3417 (−0.014) | 27.1% |
+| siamese (fires) | 0.4027 | 0.3785 (−0.024) | 0.3505 (−0.052) | 40.1% |
+
+Per-class detail is in `EXPERIMENT_LOG.md`. What this shows:
+
+- **Both fusion models do use the pre image:** a wrong pre image changes 27-40% of their decisions.
+- **On michael, using it barely pays off.** Swapping in the wrong building's pre image costs siamese
+  only 0.014 macro-F1, even though 27% of predictions change. That fits Section 7: the pre image
+  changes *which* buildings are called damaged but doesn't make the model more accurate overall.
+- **early depends on the pre image more than siamese** on michael. With a black pre image it almost
+  stops predicting damage (9,147 of 10,000 predicted no-damage, destroyed F1 falls from 0.215 to 0.024).
+- **On the fires the pre image matters most:** the wrong pre image costs siamese 0.052 macro-F1 and
+  changes 40% of predictions. That matches the next section.
+
+## 9. Fires held out: post_only vs siamese
+
+Same settings as on michael (seed 0, 10 epochs, batch 64, 128 px), with both fires as the test set.
+
+| model | macro-F1 | damage-F1 | acc | F1 no / minor / major / destroyed |
+|-------|----------|-----------|-----|-----------------------------------|
+| gbdt_features | 0.3558 | 0.0334 | 0.6910 | 0.840 / 0.015 / 0.021 / 0.548 |
+| post_only | 0.3626 | 0.0484 | 0.6177 | 0.779 / 0.028 / 0.023 / 0.621 |
+| **siamese** | **0.4027** | 0.0469 | **0.7056** | 0.833 / 0.024 / 0.024 / **0.730** |
+
+- **Here the pre image helps.** siamese beats post_only by +0.040 macro-F1, 95% bootstrap interval
+  [+0.028, +0.051] over the 596 test tiles, and +0.088 accuracy [+0.067, +0.108]. The gain comes mainly
+  from destroyed buildings (recall 0.652 vs 0.478, F1 0.730 vs 0.621) and from fewer undamaged
+  buildings called damaged. Plausible reading: a burnt-down building is easiest to recognise by
+  comparing with what stood there before. Still one seed, so to be confirmed with 3 seeds.
+- post_only is barely better than gbdt on the fires (0.363 vs 0.356 macro-F1).
+- **Damage-F1 is ~0.05 for every model** because the fire test set has only 147 minor and 95 major
+  buildings, and both classes get F1 ≈ 0.02-0.03. Macro-F1 is the more useful summary here.
+- socal-fire is much harder than santa-rosa (siamese macro-F1 0.337 vs 0.418; destroyed F1 0.425 vs 0.841).
+
+## 10. Preliminary error analysis (checkpoint 4)
+
+Based on the test predictions of all five deep runs. Figures in `reports/figures/`
+(`*_confusion_matrix.png`, `*_f1_by_area.png`, `*_error_gallery.png`).
+
+**Which classes fail.**
+- *michael:* major-damage is the weakest class for every model (F1 0.117-0.140, recall 0.08-0.10).
+  Most damaged buildings are called undamaged: e.g. post_only predicts no-damage for 63% of minor and
+  54% of major buildings. Errors are mostly *under*-predictions (59% of post_only errors predict a
+  lower class than the truth).
+- *fires:* minor and major are essentially never right (F1 ≤ 0.03), but they are rare there. The
+  bigger problem is the other way: **undamaged buildings are called major-damage** (post_only 2,956 of
+  15,761, siamese 2,134). 72-75% of fire errors are *over*-predictions.
+
+**Off-by-one share.** On michael most errors are near-misses: 76.8% (post_only), 76.3% (early) and
+67.9% (siamese) of errors are off by exactly one level. siamese has more extreme errors (11.0% off
+by three levels vs 5.7% for post_only), because it calls 365 undamaged buildings "destroyed". On the
+fires only 46-47% of errors are off by one, since mistakes there often jump from no-damage to major.
+
+**Building size.** Size quartiles are computed on the test buildings (michael edges 20 / 473 / 918 /
+1,380 px²; fires 19 / 446 / 1,013 / 1,490 px²). **The class mix differs a lot by size**, so raw
+accuracy by size is misleading: on michael 7.6% of the smallest quartile is destroyed vs 1.2% of the
+third. With that in mind:
+- *michael:* macro-F1 is flat across sizes for all three models (post_only 0.352-0.365). Accuracy is
+  higher for larger buildings, partly because they contain fewer damaged buildings.
+- *fires:* **small buildings fail most.** Macro-F1 in the smallest quartile is 0.306 (post_only) /
+  0.331 (siamese) vs 0.37-0.43 for larger ones, and destroyed F1 there is only 0.47-0.48 vs 0.62-0.87.
+
+**The 12 most confident mistakes** (error galleries; all have predicted probability ≥ 0.996).
+- *michael:* for post_only and siamese, 11 of 12 are minor-damage called no-damage and 1 is
+  major-damage called no-damage (early: 9 and 3). So the model is most confidently wrong on *subtle*
+  damage. In several of these post crops a coloured patch is visible on the roof, but at 64 px we
+  can't judge the damage ourselves. A few crops sit at a tile edge (black padding).
+- *fires (siamese):* 5 are no-damage called major-damage, 3 destroyed called no-damage, 2 no-damage
+  called destroyed. Visual impression (only 12 images): in several pairs the post crop is much brighter
+  or more saturated than the pre crop, and two look like round tank-like structures. So
+  differences between the two images unrelated to damage may be read as damage. A hypothesis to test
+  (e.g. with colour normalisation between pre and post), not a finding.
+
+## 11. Is the major-damage failure on michael linked to floods dominating major-damage in training?
+
+**Hypothesis:** most training examples of "major damage" come from flood disasters, so the model
+learns what flood damage looks like (buildings in water / mud) and doesn't recognise wind damage
+(torn roofs, debris) as major. Evidence (michael split, `major_analysis`):
+
+1. **Training major-damage is flood-dominated: a fact.** harvey, florence and midwest-flooding provide
+   72.2% of all training major-damage buildings while being 32.2% of training buildings. The only
+   other big source is matthew (wind, 23.4%).
+2. **The model recognises major damage on flood disasters, not on the wind hurricane.** On validation
+   tiles (seen disasters), post_only's major-damage recall is 0.93 on florence and 0.89 on harvey
+   but 0.34 on matthew (56 buildings). siamese: 0.94, 0.85 vs 0.20. So even for a wind hurricane it was
+   *trained on*, major damage is poorly recognised.
+3. **Wrong "major" predictions on michael look like flood major-damage to the model.** For the 253
+   buildings post_only wrongly calls major, 38.8% of their 10 nearest training neighbours (in the
+   model's own feature space) are flood-disaster major-damage, vs 1.5% for undamaged michael buildings.
+   harvey alone supplies 32.5% of those neighbours.
+4. **Missed michael major-damage looks like undamaged buildings to the model.** Their neighbours are
+   mostly no-damage (65%) and minor (27%), only 1.3% flood major-damage, and they come mainly from
+   matthew (37%), i.e. the model places them among wind-hurricane buildings that are mostly undamaged.
+5. **Visual check** (`reports/figures/major_gallery_post_only_michael.png`, 8 random examples per
+   row): harvey/florence major-damage crops mostly show intact-looking roofs surrounded by dark water
+   or mud. michael major-damage crops mostly show torn roofs (exposed orange decking) and debris
+   without water. Small sample, our visual impression only.
+
+**Verdict: partly supported, still a hypothesis.** Points 1-3 are consistent with "the model's
+notion of major damage is flood-shaped". But point 3 doesn't hold for siamese: only 13.7% of its
+wrong-major neighbours are flood major-damage, and they come mostly from matthew (44.5%). Point 2
+also fits another explanation: the minor/major boundary for wind damage may be hard or inconsistently
+labelled. Nearest neighbours are correlation, not cause. A direct test would be retraining
+without the flood disasters, or reweighting major-damage by disaster type, and checking whether
+michael major-damage recall changes. Not done yet.

@@ -21,6 +21,8 @@ disasters (seed 0). Macro-F1 / damage-F1 average only over classes present in th
 | 2026-11-02 | post_only | hurricane-michael | 0.3704 | 0.2457 | 0.5881 | ResNet-18 pretrained, 10 ep, up128 |
 | 2026-11-02 | early | hurricane-michael | 0.3520 | 0.2450 | 0.5814 | ResNet-18 pretrained, 6-ch, 10 ep, up128 |
 | 2026-11-02 | siamese | hurricane-michael | 0.3554 | 0.2309 | 0.5993 | ResNet-18 pretrained, shared enc, 10 ep, up128 |
+| 2026-11-02 | post_only | santa-rosa-wildfire + socal-fire | 0.3626 | 0.0484 | 0.6177 | same settings as michael runs |
+| 2026-11-02 | siamese | santa-rosa-wildfire + socal-fire | 0.4027 | 0.0469 | 0.7056 | same settings as michael runs |
 
 ## 2026-11-02 — classical baselines, hurricane-michael held out
 
@@ -138,6 +140,147 @@ the same resample. Difference = second model − first; 95% percentile interval.
 | siamese − early | +0.0034 [−0.0164, +0.0239] | −0.0141 [−0.0493, +0.0196] | +0.0179 [+0.0057, +0.0299] |
 
 Files: `reports/results/comparison_michael.{csv,md}`, `reports/results/comparison_michael_bootstrap.json`.
+
+## 2026-11-02 — post_only and siamese, both fires held out
+
+```powershell
+foreach ($m in "post_only", "siamese") {
+  python -m xbd_damage.train --shards D:\xbd_work\crops --model $m --test-disasters santa-rosa-wildfire socal-fire `
+      --epochs 10 --upsample 128 --batch-size 64 --workers 0 --seed 0 --out D:\xbd_work\runs\${m}_fires
+  python -m xbd_damage.evaluate --run D:\xbd_work\runs\${m}_fires --shards D:\xbd_work\crops --out D:\xbd_work\runs\${m}_fires\analysis
+}
+python -m xbd_damage.compare --baseline D:\xbd_work\runs\baseline_fires\results.json `
+    --runs post_only=D:\xbd_work\runs\post_only_fires siamese=D:\xbd_work\runs\siamese_fires `
+    --pairs post_only:siamese --n-boot 1000 --out reports\results\comparison_fires
+```
+
+Split: train 59,161 / val 6,112 / test 20,000. Train class counts 40,599 / 8,120 / 6,702 / 3,740, loss
+weights 0.44 / 0.99 / 1.09 / 1.47. Training time: post_only 879.8 s, siamese 1121.4 s (other jobs
+shared the machine during post_only epochs 3-7, so these times are not clean measurements).
+
+| epoch | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|-------|---|---|---|---|---|---|---|---|---|----|
+| post_only val macro-F1 | 0.6345 | 0.6226 | 0.6886 | 0.7029 | 0.7096 | 0.7146 | 0.7221 | 0.7277 | **0.7300** | 0.7297 |
+| siamese val macro-F1 | 0.6445 | 0.6821 | 0.7150 | 0.7265 | 0.7065 | 0.7171 | 0.7199 | 0.7000 | 0.7313 | **0.7339** |
+
+| model | split | macro-F1 | damage-F1 | acc | ordinal MAE | F1 no-dmg | F1 minor | F1 major | F1 destroyed |
+|-------|-------|----------|-----------|-----|-------------|-----------|----------|----------|--------------|
+| post_only | val  | 0.7300 | 0.7102 | 0.8559 | 0.2070 | 0.9282 | 0.6070 | 0.7482 | 0.6366 |
+| post_only | test | 0.3626 | 0.0484 | 0.6177 | 0.6153 | 0.7791 | 0.0280 | 0.0227 | 0.6208 |
+| siamese | val  | 0.7339 | 0.7132 | 0.8599 | 0.1967 | 0.9315 | 0.5912 | 0.7521 | 0.6606 |
+| siamese | test | 0.4027 | 0.0469 | 0.7056 | 0.4902 | 0.8327 | 0.0242 | 0.0241 | 0.7298 |
+
+Test recall (no / minor / major / destroyed): post_only 0.6568 / 0.2721 / 0.5263 / 0.4781;
+siamese 0.7259 / 0.1837 / 0.4000 / 0.6517.
+
+Test confusion matrices:
+
+- post_only: `[[10352,2234,2956,219],[38,40,52,17],[14,18,50,13],[409,416,1261,1911]]`
+- siamese:   `[[11441,1689,2134,497],[58,27,49,13],[9,21,38,27],[210,345,837,2605]]`
+
+Per test disaster (macro-F1 / acc; F1 destroyed): post_only santa-rosa 0.3864 / 0.6405; 0.7409,
+socal 0.2887 / 0.5948; 0.3044. siamese santa-rosa 0.4175 / 0.7151; 0.8412, socal 0.3370 / 0.6960; 0.4249.
+
+Comparison table (`reports/results/comparison_fires.md`):
+
+| model | macro-F1 | damage-F1 | acc | ordinal MAE | F1 no / minor / major / destroyed |
+|-------|----------|-----------|-----|-------------|-----------------------------------|
+| majority_class | 0.2204 | 0.0000 | 0.7881 | 0.6164 | 0.8815 / 0 / 0 / 0 |
+| logreg_features | 0.3372 | 0.0262 | 0.5883 | 0.7504 | 0.7356 / 0.0108 / 0.0174 / 0.5850 |
+| gbdt_features | 0.3558 | 0.0334 | 0.6910 | 0.5485 | 0.8398 / 0.0145 / 0.0210 / 0.5479 |
+| post_only | 0.3626 | 0.0484 | 0.6177 | 0.6153 | 0.7791 / 0.0280 / 0.0227 / 0.6208 |
+| siamese | 0.4027 | 0.0469 | 0.7056 | 0.4902 | 0.8327 / 0.0242 / 0.0241 / 0.7298 |
+
+Paired bootstrap, 1,000 resamples of the 596 test tiles, siamese − post_only: macro-F1 **+0.0401
+[+0.0278, +0.0510]**, damage-F1 −0.0015 [−0.0127, +0.0084], accuracy +0.0879 [+0.0673, +0.1083].
+
+## 2026-11-02 — checkpoint 4 analyses (no retraining)
+
+**Re-run of evaluate.py** on the three michael runs after adding per-quartile class counts / per-class
+F1 and the list of most confident errors to `analysis.json` (overall metrics unchanged).
+
+**Pre-image ablation** (`xbd_damage.pre_ablation`): test set scored with the pre crop unchanged, replaced
+by a black image ("zeros", all pixels 0 before normalisation), or by the pre crop of a random other test
+building ("shuffled", fixed derangement, seed 0). "changed" = share of buildings whose predicted
+class differs from the unablated prediction. post_only is a sanity check (it ignores pre: no change).
+
+```powershell
+python -m xbd_damage.pre_ablation --run D:\xbd_work\runs\<run> --shards D:\xbd_work\crops
+```
+
+| run | mode | macro-F1 | damage-F1 | acc | changed | F1 no / minor / major / destroyed |
+|-----|------|----------|-----------|-----|---------|-----------------------------------|
+| post_only_michael | original / zeros / shuffled | 0.3704 | 0.2457 | 0.5881 | 0 | 0.7397 / 0.3044 / 0.1173 / 0.3201 |
+| early_michael | original | 0.3520 | 0.2450 | 0.5814 | — | 0.7359 / 0.3173 / 0.1395 / 0.2152 |
+| early_michael | zeros | 0.2620 | 0.0549 | 0.6502 | 0.3487 | 0.7887 / 0.1941 / 0.0414 / 0.0237 |
+| early_michael | shuffled | 0.3248 | 0.2371 | 0.5044 | 0.3640 | 0.6664 / 0.3003 / 0.1613 / 0.1713 |
+| siamese_michael | original | 0.3554 | 0.2309 | 0.5993 | — | 0.7570 / 0.2250 / 0.1184 / 0.3212 |
+| siamese_michael | zeros | 0.3242 | 0.1994 | 0.5781 | 0.2061 | 0.7529 / 0.1686 / 0.1109 / 0.2645 |
+| siamese_michael | shuffled | 0.3417 | 0.2327 | 0.5653 | 0.2705 | 0.7311 / 0.2359 / 0.1262 / 0.2734 |
+| post_only_fires | original / zeros / shuffled | 0.3626 | 0.0484 | 0.6177 | 0 | 0.7791 / 0.0280 / 0.0227 / 0.6208 |
+| siamese_fires | original | 0.4027 | 0.0469 | 0.7056 | — | 0.8327 / 0.0242 / 0.0241 / 0.7298 |
+| siamese_fires | zeros | 0.3785 | 0.0442 | 0.6111 | 0.3121 | 0.7613 / 0.0248 / 0.0211 / 0.7068 |
+| siamese_fires | shuffled | 0.3505 | 0.0347 | 0.5333 | 0.4011 | 0.6686 / 0.0189 / 0.0168 / 0.6976 |
+
+Predicted-class counts (no / minor / major / destroyed), michael early: original 6782 / 2509 / 408 / 301,
+zeros 9147 / 783 / 63 / 7, shuffled 5597 / 2966 / 1056 / 381; siamese_fires: original
+11718 / 2082 / 3058 / 3142, zeros 10256 / 1061 / 6356 / 2327, shuffled 8339 / 3137 / 5256 / 3268.
+Copies: `reports/results/pre_ablation_<run>.json`.
+
+**Major-damage / flood analysis** (`xbd_damage.major_analysis`, michael runs; "flood" = the three
+disasters xBD labels `flooding`: hurricane-harvey, hurricane-florence, midwest-flooding):
+
+```powershell
+python -m xbd_damage.major_analysis --run D:\xbd_work\runs\<post_only|siamese>_michael --shards D:\xbd_work\crops --out D:\xbd_work\runs\<model>_michael\major
+```
+
+Training-split counts (no / minor / major / destroyed) and share of all training major-damage:
+
+| training disaster | counts | share of major |
+|-------------------|--------|----------------|
+| hurricane-harvey | 4478 / 1152 / 3237 / 168 | 0.5381 |
+| hurricane-matthew | 1903 / 4655 / 1405 / 1545 | 0.2335 |
+| hurricane-florence | 4267 / 112 / 1006 / 52 | 0.1672 |
+| palu-tsunami | 7327 / 0 / 172 / 1588 | 0.0286 |
+| midwest-flooding | 7247 / 129 / 98 / 66 | 0.0163 |
+| socal-fire | 7522 / 75 / 47 / 1112 | 0.0078 |
+| santa-rosa-wildfire | 6653 / 58 / 38 / 2500 | 0.0063 |
+| guatemala-volcano | 639 / 9 / 9 / 25 | 0.0015 |
+| mexico-earthquake | 8976 / 30 / 4 / 1 | 0.0007 |
+
+Flood disasters: **72.16% of training major-damage**, 32.23% of all training buildings.
+
+Validation major-damage (precision / recall / F1, support) per training disaster:
+
+| disaster | support | post_only | siamese |
+|----------|---------|-----------|---------|
+| hurricane-florence | 239 | 0.9612 / 0.9331 / 0.9469 | 0.9532 / 0.9372 / 0.9451 |
+| hurricane-harvey | 386 | 0.7155 / 0.8860 / 0.7917 | 0.7082 / 0.8549 / 0.7746 |
+| hurricane-matthew | 56 | 0.5000 / 0.3393 / 0.4043 | 0.3667 / 0.1964 / 0.2558 |
+| midwest-flooding | 21 | 0.7619 / 0.7619 / 0.7619 | 0.8000 / 0.5714 / 0.6667 |
+| others | ≤ 8 each | — | — |
+
+Michael true major-damage (854) predicted as no / minor / major / destroyed: post_only 462 / 289 / 69 / 34;
+siamese 545 / 154 / 67 / 88. Wrong major predictions (true no / minor / destroyed): post_only 119 / 81 / 53,
+siamese 84 / 89 / 38.
+
+Nearest training neighbours (k = 10, cosine, penultimate features of the same model). Share of
+neighbours that are flood-disaster buildings / flood major-damage / other major-damage, and the most
+common neighbour disaster:
+
+| query group (michael) | n | post_only: flood / flood-major / other-major | siamese: flood / flood-major / other-major |
+|-----------------------|---|----------------------------------------------|--------------------------------------------|
+| true major, predicted major | 69 / 67 | 0.281 / 0.148 / 0.351 | 0.190 / 0.084 / 0.376 |
+| true major, missed | 785 / 787 | 0.265 / 0.013 / 0.038 | 0.323 / 0.006 / 0.020 |
+| predicted major, wrong | 253 / 211 | **0.530 / 0.388** / 0.202 | 0.273 / 0.137 / 0.380 |
+| true no-damage (reference) | 6527 | 0.418 / 0.015 / 0.012 | 0.303 / 0.004 / 0.011 |
+| true minor (reference) | 2288 | 0.338 / 0.018 / 0.029 | 0.335 / 0.010 / 0.026 |
+| true destroyed (reference) | 331 | 0.186 / 0.029 / 0.100 | 0.126 / 0.017 / 0.101 |
+
+post_only, wrongly predicted major: neighbours from harvey 32.5%, matthew 22.2%, florence 16.8%.
+post_only, missed major: neighbour labels no-damage 65.4%, minor 26.6%, major 5.1%; neighbour disasters
+matthew 36.7%, palu 18.2%, harvey 10.2%. Copies: `reports/results/major_analysis_<model>_michael.json`,
+figure `reports/figures/major_gallery_<model>_michael.png`.
 
 ## 2026-11-02 — 1-epoch timing runs (michael split, not final results)
 

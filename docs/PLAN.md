@@ -28,10 +28,12 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
 - [ ] Run EDA on real xBD and commit the figures to `reports/figures/`
 - [x] Fill in `docs/EXPERIMENT_LOG.md` with the first baseline numbers
 - [ ] Grad-CAM / saliency maps for the siamese model
-- [ ] Multiple seeds + confidence intervals
+- [ ] Multiple seeds (3 per model for the final report) + confidence intervals
+  (tile-level paired bootstrap already in `xbd_damage.compare`)
 - [ ] Robustness: noise / blur / brightness shifts at test time, label-noise training
 - [ ] Efficiency table: params, latency, memory per model (latency is already logged in `results.json`)
 - [ ] Multimodal plan: OpenStreetMap building tags / population density as extra inputs (check data availability at disaster time)
+- [ ] Test the flood/major-damage hypothesis directly (retrain without flood disasters or reweight)
 - [ ] Uncertainty estimation (MC dropout or deep ensembles)
 - [ ] Optional: footprint localisation with a segmentation network
 - [ ] Gantt chart and per-member contribution table for the report

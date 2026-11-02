@@ -1,0 +1,288 @@
+{
+  "args": {
+    "shards": "D:\\xbd_work\\crops",
+    "model": "post_only",
+    "test_disasters": [
+      "santa-rosa-wildfire",
+      "socal-fire"
+    ],
+    "val_frac": 0.1,
+    "epochs": 10,
+    "batch_size": 64,
+    "lr": 0.0003,
+    "weight_decay": 0.0001,
+    "upsample": 128,
+    "no_pretrained": false,
+    "class_weights": "sqrt",
+    "workers": 0,
+    "max_steps": null,
+    "seed": 0,
+    "out": "D:\\xbd_work\\runs\\post_only_fires"
+  },
+  "params_millions": 11.178564,
+  "train_seconds": 879.7776031494141,
+  "best_val_macro_f1": 0.7299976475482999,
+  "val": {
+    "n": 6112,
+    "accuracy": 0.855857329842932,
+    "macro_f1": 0.7299976475482999,
+    "damage_f1": 0.7101964987058557,
+    "scored_classes": [
+      "no-damage",
+      "minor-damage",
+      "major-damage",
+      "destroyed"
+    ],
+    "ordinal_mae": 0.20696989528795812,
+    "per_class": {
+      "no-damage": {
+        "precision": 0.9574417498811222,
+        "recall": 0.900693357190785,
+        "f1": 0.9282009911259652,
+        "support": 4471
+      },
+      "minor-damage": {
+        "precision": 0.5728021978021978,
+        "recall": 0.6455108359133127,
+        "f1": 0.6069868995633187,
+        "support": 646
+      },
+      "major-damage": {
+        "precision": 0.6998904709748083,
+        "recall": 0.8037735849056604,
+        "f1": 0.7482435597189695,
+        "support": 795
+      },
+      "destroyed": {
+        "precision": 0.5584905660377358,
+        "recall": 0.74,
+        "f1": 0.6365591397849462,
+        "support": 200
+      }
+    },
+    "confusion_matrix": [
+      [
+        4027,
+        227,
+        173,
+        44
+      ],
+      [
+        118,
+        417,
+        82,
+        29
+      ],
+      [
+        42,
+        70,
+        639,
+        44
+      ],
+      [
+        19,
+        14,
+        19,
+        148
+      ]
+    ]
+  },
+  "test": {
+    "n": 20000,
+    "accuracy": 0.61765,
+    "macro_f1": 0.36263511602920684,
+    "damage_f1": 0.048354757454252134,
+    "scored_classes": [
+      "no-damage",
+      "minor-damage",
+      "major-damage",
+      "destroyed"
+    ],
+    "ordinal_mae": 0.6153,
+    "per_class": {
+      "no-damage": {
+        "precision": 0.957366133357995,
+        "recall": 0.6568111160459361,
+        "f1": 0.7791073982087755,
+        "support": 15761
+      },
+      "minor-damage": {
+        "precision": 0.014771048744460856,
+        "recall": 0.272108843537415,
+        "f1": 0.028021015761821366,
+        "support": 147
+      },
+      "major-damage": {
+        "precision": 0.01157675387821255,
+        "recall": 0.5263157894736842,
+        "f1": 0.022655188038060717,
+        "support": 95
+      },
+      "destroyed": {
+        "precision": 0.8847222222222222,
+        "recall": 0.47810858143607704,
+        "f1": 0.6207568621081696,
+        "support": 3997
+      }
+    },
+    "confusion_matrix": [
+      [
+        10352,
+        2234,
+        2956,
+        219
+      ],
+      [
+        38,
+        40,
+        52,
+        17
+      ],
+      [
+        14,
+        18,
+        50,
+        13
+      ],
+      [
+        409,
+        416,
+        1261,
+        1911
+      ]
+    ]
+  },
+  "test_per_disaster": {
+    "santa-rosa-wildfire": {
+      "n": 10000,
+      "accuracy": 0.6405,
+      "macro_f1": 0.38642168778549923,
+      "damage_f1": 0.03262502105448308,
+      "scored_classes": [
+        "no-damage",
+        "minor-damage",
+        "major-damage",
+        "destroyed"
+      ],
+      "ordinal_mae": 0.6162,
+      "per_class": {
+        "no-damage": {
+          "precision": 0.9363978601149198,
+          "recall": 0.655024255024255,
+          "f1": 0.7708367313651933,
+          "support": 7215
+        },
+        "minor-damage": {
+          "precision": 0.01038961038961039,
+          "recall": 0.125,
+          "f1": 0.019184652278177457,
+          "support": 64
+        },
+        "major-damage": {
+          "precision": 0.007506255212677231,
+          "recall": 0.4090909090909091,
+          "f1": 0.014742014742014743,
+          "support": 44
+        },
+        "destroyed": {
+          "precision": 0.9260504201680673,
+          "recall": 0.6174822562570041,
+          "f1": 0.7409233527566115,
+          "support": 2677
+        }
+      },
+      "confusion_matrix": [
+        [
+          4726,
+          699,
+          1683,
+          107
+        ],
+        [
+          17,
+          8,
+          26,
+          13
+        ],
+        [
+          11,
+          3,
+          18,
+          12
+        ],
+        [
+          293,
+          60,
+          671,
+          1653
+        ]
+      ]
+    },
+    "socal-fire": {
+      "n": 10000,
+      "accuracy": 0.5948,
+      "macro_f1": 0.2886850088232845,
+      "damage_f1": 0.05974834735631084,
+      "scored_classes": [
+        "no-damage",
+        "minor-damage",
+        "major-damage",
+        "destroyed"
+      ],
+      "ordinal_mae": 0.6144,
+      "per_class": {
+        "no-damage": {
+          "precision": 0.9757197363857093,
+          "recall": 0.6583196817224433,
+          "f1": 0.786193404136389,
+          "support": 8546
+        },
+        "minor-damage": {
+          "precision": 0.016511867905056758,
+          "recall": 0.3855421686746988,
+          "f1": 0.03166749134092033,
+          "support": 83
+        },
+        "major-damage": {
+          "precision": 0.01665799062988027,
+          "recall": 0.6274509803921569,
+          "f1": 0.032454361054766734,
+          "support": 51
+        },
+        "destroyed": {
+          "precision": 0.688,
+          "recall": 0.19545454545454546,
+          "f1": 0.30442477876106194,
+          "support": 1320
+        }
+      },
+      "confusion_matrix": [
+        [
+          5626,
+          1535,
+          1273,
+          112
+        ],
+        [
+          21,
+          32,
+          26,
+          4
+        ],
+        [
+          3,
+          15,
+          32,
+          1
+        ],
+        [
+          116,
+          356,
+          590,
+          258
+        ]
+      ]
+    }
+  },
+  "latency_ms_per_building": 6.646239757537842
+}
