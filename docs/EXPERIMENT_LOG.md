@@ -18,7 +18,7 @@ disasters (seed 0). Macro-F1 / damage-F1 average only over classes present in th
 | 2026-11-02 | majority_class | santa-rosa-wildfire + socal-fire | 0.2204 | 0.0000 | 0.7881 | |
 | 2026-11-02 | logreg_features | santa-rosa-wildfire + socal-fire | 0.3372 | 0.0262 | 0.5883 | |
 | 2026-11-02 | gbdt_features | santa-rosa-wildfire + socal-fire | 0.3558 | 0.0334 | 0.6910 | |
-|      | post_only | | | | | |
+| 2026-11-02 | post_only | hurricane-michael | 0.3704 | 0.2457 | 0.5881 | ResNet-18 pretrained, 10 ep, up128 |
 |      | early | | | | | |
 |      | siamese | | | | | |
 
@@ -47,6 +47,54 @@ Test confusion matrices (rows = true, cols = predicted; order no / minor / major
 
 - logreg: `[[2804,1975,870,878],[748,775,357,408],[288,250,85,231],[56,91,32,152]]`
 - gbdt:   `[[3508,1351,868,800],[891,566,340,491],[288,187,92,287],[59,76,43,153]]`
+
+## 2026-11-02 — post_only (ResNet-18), hurricane-michael held out
+
+```powershell
+python -m xbd_damage.train --shards D:\xbd_work\crops --model post_only --test-disasters hurricane-michael `
+    --epochs 10 --upsample 128 --batch-size 64 --workers 0 --seed 0 --out D:\xbd_work\runs\post_only_michael
+python -m xbd_damage.evaluate --run D:\xbd_work\runs\post_only_michael --shards D:\xbd_work\crops --out D:\xbd_work\runs\post_only_michael\analysis
+```
+
+RTX 3050 Ti, AMP, class weights `sqrt`. Training time 849.6 s (10 epochs), whole process 941 s.
+Best validation macro-F1 0.7996 at epoch 10 (that checkpoint is tested). Latency 4.72 ms/building (batch 1).
+Copies: `reports/results/post_only_michael.json`, `reports/results/post_only_michael_analysis.json`;
+figures `reports/figures/post_only_michael_{confusion_matrix,f1_by_area,error_gallery}.png`.
+
+| epoch | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|-------|---|---|---|---|---|---|---|---|---|----|
+| train loss | 0.6557 | 0.5322 | 0.4933 | 0.4676 | 0.4352 | 0.4011 | 0.3718 | 0.3388 | 0.3106 | 0.2916 |
+| val macro-F1 | 0.7338 | 0.7792 | 0.7438 | 0.7609 | 0.7421 | 0.7752 | 0.7797 | 0.7968 | 0.7952 | 0.7996 |
+
+| split | macro-F1 | damage-F1 | acc | ordinal MAE | F1 no-dmg | F1 minor | F1 major | F1 destroyed |
+|-------|----------|-----------|-----|-------------|-----------|----------|----------|--------------|
+| val  | 0.7996 | 0.7831 | 0.9054 | 0.1607 | 0.9537 | 0.6357 | 0.7968 | 0.8121 |
+| test | 0.3704 | 0.2457 | 0.5881 | 0.5309 | 0.7397 | 0.3044 | 0.1173 | 0.3201 |
+
+Test precision / recall: no-damage 0.7152 / 0.7659 · minor 0.3011 / 0.3077 · major 0.2143 / 0.0808 · destroyed 0.3114 / 0.3293.
+
+Test confusion matrix: `[[4999,1254,119,155],[1451,704,81,52],[462,289,69,34],[78,91,53,109]]`
+
+Error analysis: 4,119 errors, 76.8% of them off by one damage level. By building-area quartile
+(edges 20 / 473 / 918 / 1380 / 98,257 px²): macro-F1 0.3577 / 0.3525 / 0.3649 / 0.3596,
+accuracy 0.5386 / 0.5562 / 0.6396 / 0.6180.
+
+## 2026-11-02 — 1-epoch timing runs (michael split, not final results)
+
+Purpose: measure time per epoch to choose the number of epochs. GPU: RTX 3050 Ti Laptop (4 GB), AMP.
+
+```powershell
+python -m xbd_damage.train --shards D:\xbd_work\crops --model <post_only|early|siamese> --test-disasters hurricane-michael `
+    --epochs 1 --upsample 128 --batch-size 64 --workers 0 --seed 0 --out D:\xbd_work\runs\timing\<model>_up128
+```
+
+| model | train s/epoch | val macro-F1 | test macro-F1 | test damage-F1 | test acc | process wall time |
+|-------|---------------|--------------|---------------|----------------|----------|-------------------|
+| post_only | 84.4 | 0.7438 | 0.316 | 0.198 | 0.587 | 130 s |
+| early | 89.2 | 0.7195 | 0.350 | 0.236 | 0.533 | 133 s |
+| siamese | 129.6 | 0.7112 | 0.346 | 0.135 | 0.566 | 181 s |
+
+(Test values here are as printed with 3 decimals after a single epoch; use only as a sanity check.)
 
 ## 2026-11-02 — classical baselines, both fires held out
 

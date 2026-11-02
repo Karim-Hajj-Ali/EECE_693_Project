@@ -105,8 +105,78 @@ Purpose: a reference that the neural networks must beat, using no deep learning.
 4. gbdt is slightly better than logreg in both settings on macro-F1 (+0.013 on michael,
    +0.019 on fires).
 
-## 4. Hardware notes
+## 4. Hardware and software setup
 
-- Laptop GPU: NVIDIA RTX 3050, 4 GB VRAM. The installed PyTorch (2.15.0+cpu) is CPU-only, so it can't
-  use the GPU as installed.
-- 15 GB RAM (often only ~4 GB free), 16 logical CPU threads.
+- Laptop GPU: **NVIDIA GeForce RTX 3050 Ti Laptop GPU, 4 GB VRAM**, driver 616.56 (supports CUDA up to
+  13.4). 15 GB RAM (often only ~4 GB free), 16 logical CPU threads. Windows 11, Python 3.13.
+- The `.venv` originally had the CPU-only PyTorch build (`2.15.0+cpu`). It was replaced on 2026-11-02
+  with the official CUDA 13.4 build of the *same* versions (cu134 is the newest wheel index the driver
+  supports; it has Windows wheels for both packages):
+
+  ```powershell
+  .\.venv\Scripts\python.exe -m pip uninstall -y torch torchvision
+  .\.venv\Scripts\python.exe -m pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cu134
+  ```
+
+  Result: `torch 2.15.0+cu134`, `torchvision 0.29.2+cu134`, `torch.cuda.is_available() == True`,
+  device "NVIDIA GeForce RTX 3050 Ti Laptop GPU"; `pip check` reports no broken requirements.
+  The bare `python` on this machine is the Windows Store stub, so use `.\.venv\Scripts\python.exe`
+  (or activate the venv).
+- Training settings for 4 GB VRAM: `--batch-size 64 --workers 0` (Windows). Mixed precision (AMP) is
+  switched on automatically on GPU. If a run hits out-of-memory, lower the batch size first.
+
+## 5. Deep models: setup and timing
+
+All three models use an ImageNet-pretrained ResNet-18, crops upsampled from 64 to 128 px
+(`--upsample 128`; at 64 px ResNet-18's last feature map would be only 2x2), AdamW (lr 3e-4,
+weight decay 1e-4), cosine learning-rate schedule, cross-entropy with `sqrt` inverse-frequency class
+weights (michael split: weights 0.43 / 1.21 / 1.23 / 1.13 for no / minor / major / destroyed), flip
+and rot90 augmentation applied identically to pre and post, seed 0. The checkpoint with the best
+validation macro-F1 is used for testing.
+
+- `post_only`: sees only the post-disaster crop.
+- `early`: pre and post stacked as one 6-channel image (pretrained first-layer filters copied to both halves and halved, so the initial response matches).
+- `siamese`: the same encoder runs on pre and post separately; the head sees
+  [features_pre, features_post, |features_post − features_pre|].
+
+Timing of one training epoch (68,305 training buildings, batch 64, RTX 3050 Ti, AMP), measured with a
+1-epoch run of each model:
+
+| model | params | train time / epoch | epoch incl. validation | latency (batch 1) |
+|-------|--------|--------------------|------------------------|-------------------|
+| post_only | 11.18 M | 84.4 s | 90.3 s | 4.69 ms |
+| early | 11.19 M | 89.2 s | 95.6 s | 4.75 ms |
+| siamese | 11.57 M | 129.6 s | 138.1 s | 6.61 ms |
+
+Siamese is ~1.5x slower because it runs the encoder twice per building. Based on this we train each
+model for **10 epochs** (roughly 15 / 16 / 23 min).
+
+## 6. post_only results (hurricane-michael held out)
+
+10 epochs took 850 s of training. Validation macro-F1 was still slowly rising at epoch 10 (0.7996, the
+best epoch, so that checkpoint is the one tested). Training curve and full tables: `EXPERIMENT_LOG.md`.
+
+| model | macro-F1 | damage-F1 | acc | F1 no / minor / major / destroyed |
+|-------|----------|-----------|-----|-----------------------------------|
+| gbdt_features (best baseline) | 0.2770 | 0.1651 | 0.4319 | 0.622 / 0.253 / 0.084 / 0.148 |
+| post_only | 0.3704 | 0.2457 | 0.5881 | 0.740 / 0.304 / 0.117 / 0.320 |
+
+Figures (in `reports/figures/`): `post_only_michael_confusion_matrix.png`,
+`post_only_michael_f1_by_area.png`, `post_only_michael_error_gallery.png`.
+
+What the numbers say:
+
+1. **The CNN beats every classical baseline** on the unseen hurricane: macro-F1 0.370 vs 0.277 for
+   gbdt, damage-F1 0.246 vs 0.165, and it is better on every class.
+2. **The seen-vs-unseen gap is still huge.** Validation macro-F1 is 0.800; on michael it's 0.370.
+3. **Main failure: damaged buildings called undamaged.** 63% of minor-damage buildings (1,451 of
+   2,288) and 54% of major-damage buildings (462 of 854) are predicted no-damage. Major-damage is the
+   weakest class (recall 0.081, F1 0.117). Going the other way, 23% of truly undamaged buildings
+   (1,528 of 6,527) are predicted as damaged, mostly as minor (1,254).
+4. **Most mistakes are near-misses.** 76.8% of the 4,119 errors are off by exactly one damage level.
+5. **Building size barely matters for macro-F1:** 0.352-0.365 across the four size quartiles.
+   Accuracy is higher for the two larger quartiles (0.640 / 0.618 vs 0.539 / 0.556). We have not yet
+   checked whether that is size itself or a different class mix per quartile (checkpoint 4).
+6. **The 12 most confident mistakes** (error gallery) are all damaged buildings (11 minor, 1 major)
+   predicted no-damage with probability that rounds to 1.00. Several crops sit at a tile edge
+   (black padding). We will look at these more closely in the error-analysis checkpoint.
