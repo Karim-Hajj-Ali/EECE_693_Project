@@ -19,8 +19,8 @@ disasters (seed 0). Macro-F1 / damage-F1 average only over classes present in th
 | 2026-11-02 | logreg_features | santa-rosa-wildfire + socal-fire | 0.3372 | 0.0262 | 0.5883 | |
 | 2026-11-02 | gbdt_features | santa-rosa-wildfire + socal-fire | 0.3558 | 0.0334 | 0.6910 | |
 | 2026-11-02 | post_only | hurricane-michael | 0.3704 | 0.2457 | 0.5881 | ResNet-18 pretrained, 10 ep, up128 |
-|      | early | | | | | |
-|      | siamese | | | | | |
+| 2026-11-02 | early | hurricane-michael | 0.3520 | 0.2450 | 0.5814 | ResNet-18 pretrained, 6-ch, 10 ep, up128 |
+| 2026-11-02 | siamese | hurricane-michael | 0.3554 | 0.2309 | 0.5993 | ResNet-18 pretrained, shared enc, 10 ep, up128 |
 
 ## 2026-11-02 — classical baselines, hurricane-michael held out
 
@@ -78,6 +78,66 @@ Test confusion matrix: `[[4999,1254,119,155],[1451,704,81,52],[462,289,69,34],[7
 Error analysis: 4,119 errors, 76.8% of them off by one damage level. By building-area quartile
 (edges 20 / 473 / 918 / 1380 / 98,257 px²): macro-F1 0.3577 / 0.3525 / 0.3649 / 0.3596,
 accuracy 0.5386 / 0.5562 / 0.6396 / 0.6180.
+
+## 2026-11-02 — early and siamese (ResNet-18), hurricane-michael held out
+
+Same settings as post_only (seed 0, 10 epochs, batch 64, `--upsample 128`, workers 0, class weights `sqrt`):
+
+```powershell
+foreach ($m in "early", "siamese") {
+  python -m xbd_damage.train --shards D:\xbd_work\crops --model $m --test-disasters hurricane-michael `
+      --epochs 10 --upsample 128 --batch-size 64 --workers 0 --seed 0 --out D:\xbd_work\runs\${m}_michael
+  python -m xbd_damage.evaluate --run D:\xbd_work\runs\${m}_michael --shards D:\xbd_work\crops --out D:\xbd_work\runs\${m}_michael\analysis
+}
+```
+
+| epoch | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|-------|---|---|---|---|---|---|---|---|---|----|
+| early val macro-F1 | 0.6729 | 0.7446 | 0.7727 | 0.7417 | 0.7697 | 0.7844 | 0.7844 | **0.7998** | 0.7847 | 0.7867 |
+| siamese val macro-F1 | 0.7300 | 0.7541 | 0.7822 | 0.7911 | 0.7950 | 0.7926 | 0.7798 | **0.7994** | 0.7975 | 0.7993 |
+| siamese epoch seconds | 136.0 | 135.8 | 133.9 | 133.4 | 159.3 | 180.1 | 178.8 | 260.4 | 516.2 | 516.2 |
+
+Best epoch (tested checkpoint): 8 for both. Training time: early 845.4 s, siamese 2208.4 s. **The siamese
+time is inflated**: epochs 1-4 took ~134 s as in the timing run, then the machine slowed down (epochs
+9-10 took 516 s), and its batch-1 latency here (9.12 ms) is also above its timing run (6.61 ms).
+Use the timing-run numbers for efficiency until re-measured. early latency 4.70 ms.
+
+| model | split | macro-F1 | damage-F1 | acc | ordinal MAE | F1 no-dmg | F1 minor | F1 major | F1 destroyed |
+|-------|-------|----------|-----------|-----|-------------|-----------|----------|----------|--------------|
+| early | val  | 0.7998 | 0.7861 | 0.9043 | 0.1688 | 0.9536 | 0.6586 | 0.7776 | 0.8094 |
+| early | test | 0.3520 | 0.2450 | 0.5814 | 0.5369 | 0.7359 | 0.3173 | 0.1395 | 0.2152 |
+| siamese | val  | 0.7994 | 0.7816 | 0.9103 | 0.1462 | 0.9604 | 0.6315 | 0.7827 | 0.8231 |
+| siamese | test | 0.3554 | 0.2309 | 0.5993 | 0.5733 | 0.7570 | 0.2250 | 0.1184 | 0.3212 |
+
+Test recall (no / minor / major / destroyed): early 0.7503 / 0.3326 / 0.1030 / 0.2054;
+siamese 0.8171 / 0.1783 / 0.0785 / 0.5589.
+
+Test confusion matrices:
+
+- early:   `[[4897,1363,148,119],[1353,761,102,72],[458,266,88,42],[74,119,70,68]]`
+- siamese: `[[5333,745,84,365],[1608,408,89,183],[545,154,67,88],[76,32,38,185]]`
+
+Errors / off-by-one share: early 4,186 / 76.3%; siamese 4,007 / 67.9%.
+Macro-F1 by area quartile: early 0.3401 / 0.3490 / 0.3443 / 0.3361; siamese 0.3548 / 0.3263 / 0.3609 / 0.3501.
+
+### Comparison and paired bootstrap
+
+```powershell
+python -m xbd_damage.compare --baseline D:\xbd_work\runs\baseline_michael\results.json `
+    --runs post_only=D:\xbd_work\runs\post_only_michael early=D:\xbd_work\runs\early_michael siamese=D:\xbd_work\runs\siamese_michael `
+    --pairs post_only:early post_only:siamese early:siamese --n-boot 1000 --out reports\results\comparison_michael
+```
+
+Bootstrap: 1,000 resamples of the 331 michael test tiles (whole tiles resampled), both models scored on
+the same resample. Difference = second model − first; 95% percentile interval.
+
+| difference | macro-F1 | damage-F1 | accuracy |
+|------------|----------|-----------|----------|
+| early − post_only | −0.0184 [−0.0351, −0.0012] | −0.0007 [−0.0357, +0.0379] | −0.0067 [−0.0187, +0.0059] |
+| siamese − post_only | −0.0150 [−0.0321, +0.0030] | −0.0148 [−0.0509, +0.0229] | +0.0112 [−0.0011, +0.0225] |
+| siamese − early | +0.0034 [−0.0164, +0.0239] | −0.0141 [−0.0493, +0.0196] | +0.0179 [+0.0057, +0.0299] |
+
+Files: `reports/results/comparison_michael.{csv,md}`, `reports/results/comparison_michael_bootstrap.json`.
 
 ## 2026-11-02 — 1-epoch timing runs (michael split, not final results)
 

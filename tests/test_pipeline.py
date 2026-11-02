@@ -56,6 +56,20 @@ def test_f1_averages_skip_classes_absent_from_test_set():
     assert s["per_class"]["destroyed"]["support"] == 0
 
 
+def test_paired_bootstrap_sign_and_identity():
+    from xbd_damage.compare import paired_bootstrap
+
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 4, 400)
+    tiles = np.repeat(np.arange(40), 10)
+    worse = np.where(rng.random(400) < 0.5, y, (y + 1) % 4)  # half wrong
+    r = paired_bootstrap(y, worse, y, tiles, n_boot=200)  # b = perfect predictions
+    assert r["n_groups"] == 40
+    assert r["macro_f1"]["diff"] > 0 and r["macro_f1"]["ci95"][0] > 0 and r["macro_f1"]["frac_b_better"] == 1.0
+    same = paired_bootstrap(y, worse, worse, tiles, n_boot=50)
+    assert same["accuracy"]["diff"] == 0.0 and same["accuracy"]["ci95"] == [0.0, 0.0]
+
+
 def test_split_no_leakage_and_unseen_test():
     disasters = np.array(["a"] * 50 + ["b"] * 50 + ["c"] * 50)
     tiles = np.array([f"{d}_{i // 5}" for i, d in enumerate(disasters)])

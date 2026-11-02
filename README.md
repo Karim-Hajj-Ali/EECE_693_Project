@@ -56,6 +56,7 @@ src/xbd_damage/
   models.py     ResNet-18 post_only / early fusion / siamese late fusion
   train.py      training + evaluation on unseen disasters
   evaluate.py   post-hoc error analysis
+  compare.py    comparison table across runs + paired tile-level bootstrap between models
   eda.py        dataset statistics and figures
   synth.py      synthetic xBD-format data for smoke tests only
 tests/          pytest suite

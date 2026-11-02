@@ -180,3 +180,54 @@ What the numbers say:
 6. **The 12 most confident mistakes** (error gallery) are all damaged buildings (11 minor, 1 major)
    predicted no-damage with probability that rounds to 1.00. Several crops sit at a tile edge
    (black padding). We will look at these more closely in the error-analysis checkpoint.
+
+## 7. Is the pre-disaster image useful? (post_only vs early vs siamese, michael held out)
+
+All three networks were trained with exactly the same split, seed (0), epochs (10), batch size (64),
+input size (128) and loss. Only the way the pre image is used differs.
+
+| model | macro-F1 | damage-F1 | acc | ordinal MAE | F1 no / minor / major / destroyed |
+|-------|----------|-----------|-----|-------------|-----------------------------------|
+| majority_class | 0.1975 | 0.0000 | 0.6527 | 0.4989 | 0.790 / 0 / 0 / 0 |
+| logreg_features | 0.2639 | 0.1610 | 0.3816 | 0.9709 | 0.538 / 0.288 / 0.077 / 0.152 |
+| gbdt_features | 0.2770 | 0.1651 | 0.4319 | 0.9122 | 0.622 / 0.253 / 0.084 / 0.148 |
+| **post_only** | **0.3704** | **0.2457** | 0.5881 | **0.5309** | 0.740 / 0.304 / 0.117 / 0.320 |
+| early | 0.3520 | 0.2450 | 0.5814 | 0.5369 | 0.736 / 0.317 / 0.140 / 0.215 |
+| siamese | 0.3554 | 0.2309 | **0.5993** | 0.5733 | 0.757 / 0.225 / 0.118 / 0.321 |
+
+(Table also in `reports/results/comparison_michael.md` / `.csv`.)
+
+**Short answer: in this experiment, no. Adding the pre-disaster image did not improve the overall score
+on the unseen hurricane.** post_only has the best macro-F1, damage-F1 and ordinal MAE.
+
+How sure are we? We used a *paired bootstrap*: resample the 331 test tiles 1,000 times and score both
+models on each resample. This shows how much the difference could move with a different set of test
+buildings.
+
+- early vs post_only: macro-F1 −0.018, 95% interval [−0.035, −0.001]. early is slightly worse, and the
+  interval only just excludes zero.
+- siamese vs post_only: macro-F1 −0.015, interval [−0.032, +0.003]. Not distinguishable from no difference.
+- On damage-F1 all three differences have intervals that include zero.
+
+What the pre image *does* change is which classes the model gets right:
+
+- **siamese finds many more destroyed buildings:** recall 0.559 vs 0.329 for post_only (185 vs 109 of
+  331). It also predicts "destroyed" much more often (821 times vs 350), so precision drops (0.225 vs
+  0.311) and the F1 ends up the same (0.321 vs 0.320). In exchange it misses more minor damage
+  (recall 0.178 vs 0.308).
+- **early** is a little better on minor and major (F1 0.317 / 0.140 vs 0.304 / 0.117) and worse on
+  destroyed (0.215 vs 0.320).
+- On *validation* (seen disasters) all three are practically identical: macro-F1 0.7996 / 0.7998 / 0.7994.
+
+Caveats to state in the report:
+
+1. **One training seed per model.** The bootstrap only covers which test buildings we happen to have,
+   not the randomness of training. Differences of ~0.02 macro-F1 could change with another seed, so
+   multiple seeds are needed before claiming one model is better.
+2. **One test disaster.** The pre image might matter more for other disaster types (e.g. fires, where
+   whole buildings disappear). This should be re-checked on the fires setting.
+3. Possible reasons the pre image didn't help here, **not yet tested**: crops are only 64x64 px
+   (upsampled to 128), so fine roof changes may be lost; pre and post images may be slightly
+   misaligned, which makes pixel-level change noisy; and all three models overfit the training
+   disasters to the same degree (val ~0.80 vs test ~0.35-0.37), so the main bottleneck may be the
+   shift between disasters rather than the input.
