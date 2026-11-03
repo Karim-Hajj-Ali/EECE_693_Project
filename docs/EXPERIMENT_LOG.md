@@ -1,7 +1,8 @@
 # Experiment log
 
-Record every real run here: date, command, held-out disasters, and the numbers from `results.json`.
-Leave a row empty until it has been run. Numbers are copied from the run's `results.json` (4 decimals).
+Record every real run here: run ID, command, held-out disasters, and the numbers from `results.json`.
+Leave a row empty until it has been run. Run IDs (R01, R02, ...) follow the order in which the runs
+were started; an entry can contain several related jobs, all listed in it. Numbers are copied from the run's `results.json` (4 decimals).
 
 Data for all runs below: crops from `D:\xbd_work\crops` built with `--size 64 --max-per-disaster 10000`
 (seed 0), i.e. **85,273 buildings** from 10 disasters. Validation = 10% of the *tiles* of the training
@@ -10,21 +11,21 @@ disasters (seed 0). Macro-F1 / damage-F1 average only over classes present in th
 
 ## Summary (test = held-out disaster(s))
 
-| date | model | test disasters | macro-F1 | damage-F1 | acc | notes |
+| run | model | test disasters | macro-F1 | damage-F1 | acc | notes |
 |------|-------|----------------|----------|-----------|-----|-------|
-| 2026-11-02 | majority_class | hurricane-michael | 0.1975 | 0.0000 | 0.6527 | always predicts no-damage |
-| 2026-11-02 | logreg_features | hurricane-michael | 0.2639 | 0.1610 | 0.3816 | class_weight=balanced |
-| 2026-11-02 | gbdt_features | hurricane-michael | 0.2770 | 0.1651 | 0.4319 | class_weight=balanced |
-| 2026-11-02 | majority_class | santa-rosa-wildfire + socal-fire | 0.2204 | 0.0000 | 0.7881 | |
-| 2026-11-02 | logreg_features | santa-rosa-wildfire + socal-fire | 0.3372 | 0.0262 | 0.5883 | |
-| 2026-11-02 | gbdt_features | santa-rosa-wildfire + socal-fire | 0.3558 | 0.0334 | 0.6910 | |
-| 2026-11-02 | post_only | hurricane-michael | 0.3704 | 0.2457 | 0.5881 | ResNet-18 pretrained, 10 ep, up128 |
-| 2026-11-02 | early | hurricane-michael | 0.3520 | 0.2450 | 0.5814 | ResNet-18 pretrained, 6-ch, 10 ep, up128 |
-| 2026-11-02 | siamese | hurricane-michael | 0.3554 | 0.2309 | 0.5993 | ResNet-18 pretrained, shared enc, 10 ep, up128 |
-| 2026-11-02 | post_only | santa-rosa-wildfire + socal-fire | 0.3626 | 0.0484 | 0.6177 | same settings as michael runs |
-| 2026-11-02 | siamese | santa-rosa-wildfire + socal-fire | 0.4027 | 0.0469 | 0.7056 | same settings as michael runs |
+| R01 | majority_class | hurricane-michael | 0.1975 | 0.0000 | 0.6527 | always predicts no-damage |
+| R01 | logreg_features | hurricane-michael | 0.2639 | 0.1610 | 0.3816 | class_weight=balanced |
+| R01 | gbdt_features | hurricane-michael | 0.2770 | 0.1651 | 0.4319 | class_weight=balanced |
+| R02 | majority_class | santa-rosa-wildfire + socal-fire | 0.2204 | 0.0000 | 0.7881 | |
+| R02 | logreg_features | santa-rosa-wildfire + socal-fire | 0.3372 | 0.0262 | 0.5883 | |
+| R02 | gbdt_features | santa-rosa-wildfire + socal-fire | 0.3558 | 0.0334 | 0.6910 | |
+| R04 | post_only | hurricane-michael | 0.3704 | 0.2457 | 0.5881 | ResNet-18 pretrained, 10 ep, up128 |
+| R05 | early | hurricane-michael | 0.3520 | 0.2450 | 0.5814 | ResNet-18 pretrained, 6-ch, 10 ep, up128 |
+| R05 | siamese | hurricane-michael | 0.3554 | 0.2309 | 0.5993 | ResNet-18 pretrained, shared enc, 10 ep, up128 |
+| R06 | post_only | santa-rosa-wildfire + socal-fire | 0.3626 | 0.0484 | 0.6177 | same settings as michael runs |
+| R06 | siamese | santa-rosa-wildfire + socal-fire | 0.4027 | 0.0469 | 0.7056 | same settings as michael runs |
 
-## 2026-11-02 — classical baselines, hurricane-michael held out
+## R01 — classical baselines, hurricane-michael held out
 
 ```powershell
 $env:PYTHONPATH = "src"
@@ -50,7 +51,55 @@ Test confusion matrices (rows = true, cols = predicted; order no / minor / major
 - logreg: `[[2804,1975,870,878],[748,775,357,408],[288,250,85,231],[56,91,32,152]]`
 - gbdt:   `[[3508,1351,868,800],[891,566,340,491],[288,187,92,287],[59,76,43,153]]`
 
-## 2026-11-02 — post_only (ResNet-18), hurricane-michael held out
+## R02 — classical baselines, both fires held out
+
+```powershell
+python -m xbd_damage.baseline --shards D:\xbd_work\crops --test-disasters santa-rosa-wildfire socal-fire --out D:\xbd_work\runs\baseline_fires
+```
+
+Split sizes: train 59,161 / val 6,112 / test 20,000. Wall time 129 s on CPU.
+Copy of results: `reports/results/baseline_fires.json`.
+
+Test support: no-damage 15,761 · minor 147 · major 95 · destroyed 3,997.
+
+| model | split | macro-F1 | damage-F1 | acc | ordinal MAE | F1 no-dmg | F1 minor | F1 major | F1 destroyed |
+|-------|-------|----------|-----------|-----|-------------|-----------|----------|----------|--------------|
+| majority_class | val  | 0.2112 | 0.0000 | 0.7315 | 0.4640 | 0.8449 | 0.0000 | 0.0000 | 0.0000 |
+| majority_class | test | 0.2204 | 0.0000 | 0.7881 | 0.6164 | 0.8815 | 0.0000 | 0.0000 | 0.0000 |
+| logreg_features | val  | 0.4396 | 0.3684 | 0.5872 | 0.7520 | 0.7252 | 0.3589 | 0.4509 | 0.2235 |
+| logreg_features | test | 0.3372 | 0.0262 | 0.5883 | 0.7504 | 0.7356 | 0.0108 | 0.0174 | 0.5850 |
+| gbdt_features | val  | 0.5370 | 0.4873 | 0.6944 | 0.4974 | 0.8100 | 0.4224 | 0.5618 | 0.3538 |
+| gbdt_features | test | 0.3558 | 0.0334 | 0.6910 | 0.5485 | 0.8398 | 0.0145 | 0.0210 | 0.5479 |
+
+Per test disaster (macro-F1 / acc; F1 destroyed):
+
+| model | santa-rosa-wildfire | socal-fire |
+|-------|---------------------|------------|
+| logreg_features | 0.3608 / 0.6098; 0.6961 | 0.2771 / 0.5667; 0.3281 |
+| gbdt_features   | 0.3861 / 0.7062; 0.6661 | 0.2811 / 0.6758; 0.2492 |
+
+Test confusion matrices:
+
+- logreg: `[[9482,2671,2280,1328],[58,20,15,54],[14,22,25,34],[466,837,456,2238]]`
+- gbdt:   `[[12010,1983,1120,648],[71,22,30,24],[27,31,20,17],[734,855,640,1768]]`
+## R03 — 1-epoch timing runs (michael split, not final results)
+
+Purpose: measure time per epoch to choose the number of epochs. GPU: RTX 3050 Ti Laptop (4 GB), AMP.
+
+```powershell
+python -m xbd_damage.train --shards D:\xbd_work\crops --model <post_only|early|siamese> --test-disasters hurricane-michael `
+    --epochs 1 --upsample 128 --batch-size 64 --workers 0 --seed 0 --out D:\xbd_work\runs\timing\<model>_up128
+```
+
+| model | train s/epoch | val macro-F1 | test macro-F1 | test damage-F1 | test acc | process wall time |
+|-------|---------------|--------------|---------------|----------------|----------|-------------------|
+| post_only | 84.4 | 0.7438 | 0.316 | 0.198 | 0.587 | 130 s |
+| early | 89.2 | 0.7195 | 0.350 | 0.236 | 0.533 | 133 s |
+| siamese | 129.6 | 0.7112 | 0.346 | 0.135 | 0.566 | 181 s |
+
+(Test values here are as printed with 3 decimals after a single epoch; use only as a sanity check.)
+
+## R04 — post_only (ResNet-18), hurricane-michael held out
 
 ```powershell
 python -m xbd_damage.train --shards D:\xbd_work\crops --model post_only --test-disasters hurricane-michael `
@@ -81,7 +130,7 @@ Error analysis: 4,119 errors, 76.8% of them off by one damage level. By building
 (edges 20 / 473 / 918 / 1380 / 98,257 px²): macro-F1 0.3577 / 0.3525 / 0.3649 / 0.3596,
 accuracy 0.5386 / 0.5562 / 0.6396 / 0.6180.
 
-## 2026-11-02 — early and siamese (ResNet-18), hurricane-michael held out
+## R05 — early and siamese (ResNet-18), hurricane-michael held out
 
 Same settings as post_only (seed 0, 10 epochs, batch 64, `--upsample 128`, workers 0, class weights `sqrt`):
 
@@ -141,7 +190,7 @@ the same resample. Difference = second model − first; 95% percentile interval.
 
 Files: `reports/results/comparison_michael.{csv,md}`, `reports/results/comparison_michael_bootstrap.json`.
 
-## 2026-11-02 — post_only and siamese, both fires held out
+## R06 — post_only and siamese, both fires held out
 
 ```powershell
 foreach ($m in "post_only", "siamese") {
@@ -194,7 +243,7 @@ Comparison table (`reports/results/comparison_fires.md`):
 Paired bootstrap, 1,000 resamples of the 596 test tiles, siamese − post_only: macro-F1 **+0.0401
 [+0.0278, +0.0510]**, damage-F1 −0.0015 [−0.0127, +0.0084], accuracy +0.0879 [+0.0673, +0.1083].
 
-## 2026-11-02 — checkpoint 4 analyses (no retraining)
+## R07 — checkpoint 4 analyses (no retraining)
 
 **Re-run of evaluate.py** on the three michael runs after adding per-quartile class counts / per-class
 F1 and the list of most confident errors to `analysis.json` (overall metrics unchanged).
@@ -282,7 +331,7 @@ post_only, missed major: neighbour labels no-damage 65.4%, minor 26.6%, major 5.
 matthew 36.7%, palu 18.2%, harvey 10.2%. Copies: `reports/results/major_analysis_<model>_michael.json`,
 figure `reports/figures/major_gallery_<model>_michael.png`.
 
-## 2026-11-02 — pre-event OpenStreetMap coverage (for the multimodal plan)
+## R08 — pre-event OpenStreetMap coverage (for the multimodal plan)
 
 ```powershell
 python -m xbd_damage.osm_coverage --index D:\xbd_work\index.csv --geotransforms D:\xbd_geo\xview_geotransforms.json --out reports\results\osm_coverage
@@ -295,7 +344,7 @@ palu 0.81, santa-rosa 0.010, socal 0.87; all tiles 39,495 / 159,794 = 0.25. Grow
 michael ×43.9, harvey ×15.3, santa-rosa ×7.6, matthew ×4.6, mexico ×3.0. Full table in
 `docs/MULTIMODAL_PLAN.md` Section 5 and `reports/results/osm_coverage.csv`.
 
-## 2026-11-02 — Grad-CAM, post_only vs siamese (checkpoint 5)
+## R09 — Grad-CAM, post_only vs siamese (checkpoint 5)
 
 ```powershell
 foreach ($s in "michael", "fires") {
@@ -322,7 +371,7 @@ that are empty (no positive evidence for the predicted class). Copies: `reports/
 | fires | siamese: pre | 0.079 | 0.4106 | 0.4116 | 0.4080 | 0.4114 / 0.3941 / 0.4953 / 0.4049 |
 | fires | siamese: post | 0.005 | 0.4024 | 0.3858 | 0.4446 | 0.3810 / 0.4626 / 0.5119 / 0.4867 |
 
-## 2026-11-02 — efficiency benchmark (checkpoint 6)
+## R10 — efficiency benchmark (checkpoint 6)
 
 ```powershell
 python -m xbd_damage.efficiency --shards D:\xbd_work\crops --test-disasters hurricane-michael `
@@ -352,52 +401,3 @@ test set = all 10,000 michael buildings incl. data loading. Peak GPU memory = Py
 Params: post_only 11.18 M, early 11.19 M, siamese 11.57 M. Checkpoints: 42.7 / 42.7 / 44.2 MB.
 post_only's 7.26 ms GPU latency in run 1 is a warm-up artifact (it was measured first; 4.87 ms when
 measured last).
-
-## 2026-11-02 — 1-epoch timing runs (michael split, not final results)
-
-Purpose: measure time per epoch to choose the number of epochs. GPU: RTX 3050 Ti Laptop (4 GB), AMP.
-
-```powershell
-python -m xbd_damage.train --shards D:\xbd_work\crops --model <post_only|early|siamese> --test-disasters hurricane-michael `
-    --epochs 1 --upsample 128 --batch-size 64 --workers 0 --seed 0 --out D:\xbd_work\runs\timing\<model>_up128
-```
-
-| model | train s/epoch | val macro-F1 | test macro-F1 | test damage-F1 | test acc | process wall time |
-|-------|---------------|--------------|---------------|----------------|----------|-------------------|
-| post_only | 84.4 | 0.7438 | 0.316 | 0.198 | 0.587 | 130 s |
-| early | 89.2 | 0.7195 | 0.350 | 0.236 | 0.533 | 133 s |
-| siamese | 129.6 | 0.7112 | 0.346 | 0.135 | 0.566 | 181 s |
-
-(Test values here are as printed with 3 decimals after a single epoch; use only as a sanity check.)
-
-## 2026-11-02 — classical baselines, both fires held out
-
-```powershell
-python -m xbd_damage.baseline --shards D:\xbd_work\crops --test-disasters santa-rosa-wildfire socal-fire --out D:\xbd_work\runs\baseline_fires
-```
-
-Split sizes: train 59,161 / val 6,112 / test 20,000. Wall time 129 s on CPU.
-Copy of results: `reports/results/baseline_fires.json`.
-
-Test support: no-damage 15,761 · minor 147 · major 95 · destroyed 3,997.
-
-| model | split | macro-F1 | damage-F1 | acc | ordinal MAE | F1 no-dmg | F1 minor | F1 major | F1 destroyed |
-|-------|-------|----------|-----------|-----|-------------|-----------|----------|----------|--------------|
-| majority_class | val  | 0.2112 | 0.0000 | 0.7315 | 0.4640 | 0.8449 | 0.0000 | 0.0000 | 0.0000 |
-| majority_class | test | 0.2204 | 0.0000 | 0.7881 | 0.6164 | 0.8815 | 0.0000 | 0.0000 | 0.0000 |
-| logreg_features | val  | 0.4396 | 0.3684 | 0.5872 | 0.7520 | 0.7252 | 0.3589 | 0.4509 | 0.2235 |
-| logreg_features | test | 0.3372 | 0.0262 | 0.5883 | 0.7504 | 0.7356 | 0.0108 | 0.0174 | 0.5850 |
-| gbdt_features | val  | 0.5370 | 0.4873 | 0.6944 | 0.4974 | 0.8100 | 0.4224 | 0.5618 | 0.3538 |
-| gbdt_features | test | 0.3558 | 0.0334 | 0.6910 | 0.5485 | 0.8398 | 0.0145 | 0.0210 | 0.5479 |
-
-Per test disaster (macro-F1 / acc; F1 destroyed):
-
-| model | santa-rosa-wildfire | socal-fire |
-|-------|---------------------|------------|
-| logreg_features | 0.3608 / 0.6098; 0.6961 | 0.2771 / 0.5667; 0.3281 |
-| gbdt_features   | 0.3861 / 0.7062; 0.6661 | 0.2811 / 0.6758; 0.2492 |
-
-Test confusion matrices:
-
-- logreg: `[[9482,2671,2280,1328],[58,20,15,54],[14,22,25,34],[466,837,456,2238]]`
-- gbdt:   `[[12010,1983,1120,648],[71,22,30,24],[27,31,20,17],[734,855,640,1768]]`
