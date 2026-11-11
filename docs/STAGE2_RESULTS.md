@@ -1,0 +1,117 @@
+# Stage 2 results (after the progress report)
+
+This file is the short version of what we added after the progress report, with pointers to the
+long version. Details and all tables are in `TECHNICAL_NOTES.md` Sections 15 to 21, and every run
+with its command is in `EXPERIMENT_LOG.md` (R11 onwards).
+
+All of this was run on one laptop (RTX 3060 6 GB) with `scripts\run_queue.ps1`, usually two trainings
+at once. Run folders are in `runs\` and data in `data\`, both git-ignored as before.
+
+## The main takeaways
+
+1. **Seeds matter more than we thought.** With 3 seeds per model the spread is 0.01 to 0.02 macro-F1,
+   which is as large as most of the gaps in the progress report. The ranking on michael flipped:
+   early fusion is now the best there (0.373 ± 0.015) and siamese is tied with post_only.
+2. **The pre image clearly helps on the fires.** siamese beats post_only by +0.050 macro-F1
+   (95% CI +0.039 to +0.060, all 3 seeds agree) and is the most stable model (sd 0.006).
+3. **Calibration depends on the disaster.** Well calibrated on the fires (ECE 0.03), badly
+   overconfident on michael (ECE 0.13 to 0.18). You can't tell which case you're in without labels.
+4. **Robustness:** the siamese model degrades the least under image corruptions on michael. Noise is
+   the worst corruption for everyone. Colour matching cuts false alarms but also hides real damage.
+   No model survives adversarial attacks: a targeted attack at 2/255 hides ~100% of the damage.
+5. **Multimodal (GHSL population):** a negative result. Population alone is near the majority-class
+   level, the fused model is +0.009 on michael (CI includes 0) and -0.020 on the fires, and taking the
+   population away at test time changes only 1 to 4% of predictions. The model learns to ignore it.
+6. **Failure analysis:** small buildings, crops at the tile edge and older or more oblique pre images
+   are where the errors pile up (Section 18).
+
+| held out | model | macro-F1 (3 seeds) | ensemble |
+|---|---|---|---|
+| michael | post_only | 0.362 ± 0.017 | 0.363 |
+| michael | early | **0.373 ± 0.015** | **0.387** |
+| michael | siamese | 0.359 ± 0.011 | 0.365 |
+| michael | siamese + population | 0.370 ± 0.009 | 0.374 |
+| fires | post_only | 0.359 ± 0.023 | 0.371 |
+| fires | early | 0.371 ± 0.019 | 0.382 |
+| fires | siamese | **0.407 ± 0.006** | **0.421** |
+| fires | siamese + population | 0.384 ± 0.020 | 0.401 |
+
+## Started but not finished (stopped on purpose, can be resumed)
+
+These are coded and tested but the GPU runs were stopped before they finished, so there are no
+numbers for them in the docs yet:
+
+- siamese trained from scratch, no ImageNet weights (`siamese_{michael,fires}_scratch_s0`)
+- label noise: 10% and 20% are done (michael, seed 0: 0.314 and 0.339 vs 0.358 clean), 40% is not
+- training without the three flood disasters (the major-damage hypothesis from Section 11)
+- random tile split vs held-out disaster
+- learning curve with 10 / 25 / 50% of the training tiles
+- other backbones (MobileNetV3, EfficientNet-B0, ResNet-34, ResNet-50)
+- rank-population seeds 1 and 2, and robustness on seeds 1 and 2
+
+To resume, run each queue (finished runs are skipped, about 35 min per run on the 3060):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set seeds
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set extras
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set multimodal
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set backbones
+```
+
+The folders `runs\siamese_michael_noise40_s0` and `runs\siamese_michael_scratch_s0` are half-trained
+leftovers; the queue retrains them from the start.
+
+## Where the new outputs are
+
+| what | files |
+|---|---|
+| seed summaries, bootstrap, calibration | `reports/results/seeds_{michael,fires}.{md,json}`, `reports/figures/seeds_*` |
+| robustness | `reports/results/robustness_{michael,fires}[_ctx].{md,json}`, `reports/figures/robustness_*` |
+| population context | `reports/results/ghsl_context.{md,json}`, `reports/figures/ghsl_*` |
+| failure analysis | `reports/results/failures_{michael,fires}.{md,json}`, `reports/figures/failures_*` |
+| human evaluation tool | `reports/human_eval/label_buildings.html`, `reports/human_eval/sample_key.csv` |
+
+## New code
+
+| module | what it does |
+|---|---|
+| `xbd_damage.aggregate` | mean ± sd over seeds, seed ensembles, paired bootstrap, ECE / NLL / Brier, reliability and risk-coverage plots |
+| `xbd_damage.robustness` | corruptions, colour matching and adversarial attacks on trained checkpoints |
+| `xbd_damage.ghsl` | GHSL population features per building, EDA, population-only baseline (run C) |
+| `xbd_damage.fusion` | late-fusion model (images + context MLP) and the context-removed check (run D) |
+| `xbd_damage.failure_analysis` | errors by building size, tile edge padding and image metadata |
+| `xbd_damage.human_eval` | builds the labelling page and scores people against xBD and the model |
+| `models.py` | now supports other backbones (ResNet-34/50, MobileNetV3, EfficientNet-B0) and counts FLOPs |
+| `train.py` | new flags: `--backbone`, `--label-noise`, `--exclude-train`, `--random-split`, `--train-frac`, `--context*` |
+| `scripts/run_queue.ps1` | runs a list of trainings one after the other, skips finished ones |
+
+`labels.py` now also reads the building centroid and image metadata (off-nadir, dates, sun
+elevation), so **`data/index.csv` has to be rebuilt** with
+`python -m xbd_damage.index --root data/xbd --out data/index.csv` before the
+GHSL and failure-analysis steps work on another machine. Tests: `pytest tests` (40 pass).
+
+## Human evaluation (needs the three of us, about 20 minutes each)
+
+This is the "human-centred evaluation" part of the rubric. The idea: if people looking at the same
+64 px crops can't agree on minor vs major damage either, then part of the model's error is the task
+itself and not the model.
+
+1. Open `reports/human_eval/label_buildings.html` in any browser (it works offline, nothing to install).
+2. Type your initials, then label all 120 buildings (pre image left, post image right). Keyboard
+   shortcuts 1 to 4 pick the class and the arrow keys move between buildings. Progress is saved in
+   the browser, so you can close it and come back. Don't look anything up, just go with your first
+   impression.
+3. Click "Download my answers" and put the CSV in `reports/human_eval/answers/`.
+4. When all three files are there, run:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m xbd_damage.human_eval score --dir reports/human_eval `
+    --model-runs siamese="runs/siamese_*_s?" post_only="runs/post_only_*_s?" --fig-dir reports/figures
+```
+
+That gives each person's accuracy against xBD, Cohen's and Fleiss' kappa between us, and the model on
+the exact same 120 buildings (`reports/figures/human_eval.png`). The true labels are only in
+`sample_key.csv`, not in the HTML, so nobody can peek by accident. One note: the HTML embeds the
+240 crops as images, so it counts as derived xBD data (non-commercial license). Probably fine in a
+private repo, but don't post it publicly.

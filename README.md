@@ -42,6 +42,40 @@ python -m xbd_damage.evaluate --run runs/siamese --shards data/crops --out repor
 
 `<held-out disaster>` is one or more disaster names exactly as printed by step 2 (e.g. space separated).
 
+## Stage 2 (final report experiments)
+
+Everything below was run on one laptop (RTX 3060 6 GB, Windows, `workers 0`). Results and exact
+commands are in `docs/EXPERIMENT_LOG.md` (R11 onwards) and the plain-language write-up is in
+`docs/STAGE2_RESULTS.md`.
+
+```powershell
+$env:PYTHONPATH="src"
+# all training runs (restart-safe: finished runs are skipped)
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set seeds       # 3 models x 2 settings x 3 seeds + from-scratch
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set extras      # label noise, no-floods, random split, learning curve
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set multimodal  # siamese + population context
+
+# seed averages, ensembles, bootstrap, calibration, risk-coverage
+python -m xbd_damage.aggregate --name michael --group post_only=runs/post_only_michael_s? early=runs/early_michael_s? `
+    siamese=runs/siamese_michael_s? --baseline reports/results/baseline_michael.json `
+    --pairs post_only:early post_only:siamese --out reports/results/seeds_michael
+
+# corruptions, colour matching, adversarial attacks (no retraining)
+python -m xbd_damage.robustness run --runs "runs/*_michael_s?" "runs/*_fires_s?"
+python -m xbd_damage.robustness report --name michael --group post_only=runs/post_only_michael_s? `
+    early=runs/early_michael_s? siamese=runs/siamese_michael_s? --shards data/crops --out reports/results/robustness_michael
+
+# population context (GHSL 2015) and the multimodal checks
+python -m xbd_damage.ghsl features --raster data/ghsl/<...>.tif --out data/context_ghsl.csv
+python -m xbd_damage.ghsl report --out reports/results/ghsl_context
+python -m xbd_damage.fusion check --runs "runs/siamese_ctx_*"
+
+# failure analysis by acquisition conditions, and the human labelling study
+python -m xbd_damage.failure_analysis --group siamese=runs/siamese_michael_s? --name michael --out reports/results/failures_michael
+python -m xbd_damage.human_eval make      # then open reports/human_eval/label_buildings.html
+python -m xbd_damage.human_eval score --model-runs siamese=runs/siamese_*_s?
+```
+
 ## Layout
 
 ```
@@ -62,8 +96,15 @@ src/xbd_damage/
   osm_coverage.py   how complete OpenStreetMap was before each event (ohsome API; multimodal plan)
   gradcam.py        Grad-CAM saliency grids + "how much saliency is on the building" statistics
   efficiency.py     params, epoch time, peak GPU memory, latency (GPU/CPU), test-set time per model
+  aggregate.py      seeds -> mean ± sd, seed ensemble, bootstrap, calibration (ECE), risk-coverage
+  robustness.py     image corruptions, colour matching, FGSM / PGD / "hide the damage" attacks
+  failure_analysis.py  test accuracy by tile edge, building size and image acquisition
+  ghsl.py           GHSL 2015 population around each building (+ population-only baseline)
+  fusion.py         late fusion of the image model with the population context, missing-context check
+  human_eval.py     labelling page for people + scoring (kappa) against xBD and the model
   eda.py        dataset statistics and figures
   synth.py      synthetic xBD-format data for smoke tests only
+scripts/        run_queue.ps1 (overnight training queues)
 tests/          pytest suite
 docs/           plan, data instructions, experiment log
 ```

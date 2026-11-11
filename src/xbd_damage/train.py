@@ -19,16 +19,17 @@ from torch.utils.data import DataLoader
 
 from .datasets import make_datasets
 from .metrics import per_group, summarize
-from .models import MODEL_NAMES, build_model, count_params
+from .models import BACKBONES, MODEL_NAMES, build_model, count_flops, count_params
 from .utils import save_json, seed_everything, tqdm
 
 
 @torch.no_grad()
 def predict(model, loader, device):
+    """Works for image-only batches (pre, post, y) and context batches (pre, post, ctx, y)."""
     model.eval()
     probs, ys = [], []
-    for pre, post, y in loader:
-        logits = model(pre.to(device), post.to(device))
+    for *xs, y in loader:
+        logits = model(*(x.to(device) for x in xs))
         probs.append(torch.softmax(logits.float(), dim=1).cpu().numpy())
         ys.append(y.numpy())
     return np.concatenate(probs), np.concatenate(ys)
@@ -38,6 +39,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--shards", default="data/crops")
     ap.add_argument("--model", choices=MODEL_NAMES, default="siamese")
+    ap.add_argument("--backbone", choices=BACKBONES, default="resnet18")
     ap.add_argument("--test-disasters", nargs="+", required=True, help="disasters never seen in training")
     ap.add_argument("--val-frac", type=float, default=0.1)
     ap.add_argument("--epochs", type=int, default=10)
@@ -51,6 +53,20 @@ def main() -> None:
     ap.add_argument("--max-steps", type=int, default=None, help="stop each epoch early (smoke tests)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="runs/exp")
+    ap.add_argument("--label-noise", type=float, default=0.0,
+                    help="share of train/val labels moved one damage level (robustness to imperfect labels)")
+    ap.add_argument("--exclude-train", nargs="*", default=None,
+                    help="disasters removed from train/val (e.g. the floods, to test the major-damage hypothesis)")
+    ap.add_argument("--random-split", type=float, default=None,
+                    help="share of random tiles from ALL disasters used as test (ignores --test-disasters)")
+    ap.add_argument("--train-frac", type=float, default=1.0,
+                    help="use only this share of the training tiles (learning curve)")
+    ap.add_argument("--context", default=None,
+                    help="context CSV from xbd_damage.ghsl (multimodal late fusion); omit for image-only")
+    ap.add_argument("--context-features", choices=["log", "rank"], default="log")
+    ap.add_argument("--context-dropout", type=float, default=0.3, help="modality dropout rate during training")
+    ap.add_argument("--context-mask", nargs="*", default=None,
+                    help="disasters whose context is treated as missing (time-rule check, e.g. hurricane-matthew)")
     args = ap.parse_args()
 
     seed_everything(args.seed)
@@ -58,9 +74,23 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("device:", device)
+    # all inputs have the same size, so let cuDNN pick its fastest convolution kernels once
+    torch.backends.cudnn.benchmark = True
 
-    ds = make_datasets(args.shards, args.test_disasters, args.val_frac, args.seed)
+    ctx_cfg = None
+    if args.context:
+        ctx_cfg = {"path": args.context, "features": args.context_features, "dropout": args.context_dropout,
+                   "mask_disasters": args.context_mask}
+    ds = make_datasets(args.shards, args.test_disasters, args.val_frac, args.seed,
+                       exclude_train=args.exclude_train, random_split=args.random_split,
+                       label_noise=args.label_noise, train_frac=args.train_frac, context=ctx_cfg)
+    context_stats = ds.pop("context_stats", None)
     print({k: len(v) for k, v in ds.items()})
+    if context_stats:
+        print("context:", context_stats)
+    if args.label_noise > 0:
+        changed = float((ds["train"].y != ds["train"].y_clean).mean())
+        print(f"label noise: {changed:.3%} of training labels moved one level")
     if len(ds["train"]) == 0 or len(ds["test"]) == 0:
         raise SystemExit("empty train or test split - check --test-disasters against the shard names")
     mk = lambda d, shuffle: DataLoader(d, batch_size=args.batch_size, shuffle=shuffle,
@@ -76,7 +106,13 @@ def main() -> None:
     print("train class counts:", counts.astype(int).tolist(), "loss weights:", np.round(w, 2).tolist())
     criterion = nn.CrossEntropyLoss(weight=torch.tensor(w, dtype=torch.float32, device=device))
 
-    model = build_model(args.model, not args.no_pretrained, 4, args.upsample).to(device)
+    if args.context:
+        from .fusion import ContextFusion
+
+        model = ContextFusion(args.model, ds["train"].ctx.shape[1], not args.no_pretrained, 4, args.upsample,
+                              backbone=args.backbone).to(device)
+    else:
+        model = build_model(args.model, not args.no_pretrained, 4, args.upsample, args.backbone).to(device)
     print(f"{args.model}: {count_params(model) / 1e6:.2f}M params")
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(args.epochs, 1))
@@ -92,13 +128,13 @@ def main() -> None:
     for epoch in range(1, args.epochs + 1):
         model.train()
         t0, losses = time.time(), []
-        for step, (pre, post, y) in enumerate(tqdm(loaders["train"], desc=f"epoch {epoch}", leave=False)):
+        for step, (*xs, y) in enumerate(tqdm(loaders["train"], desc=f"epoch {epoch}", leave=False)):
             if args.max_steps and step >= args.max_steps:
                 break
-            pre, post, y = pre.to(device), post.to(device), y.to(device)
+            xs, y = [x.to(device) for x in xs], y.to(device)
             opt.zero_grad(set_to_none=True)
             with torch.autocast(device_type=device.type, enabled=use_amp):
-                loss = criterion(model(pre, post), y)
+                loss = criterion(model(*xs), y)
             scaler.scale(loss).backward()
             scaler.step(opt)
             scaler.update()
@@ -123,6 +159,13 @@ def main() -> None:
     model.load_state_dict(torch.load(best_path, map_location=device))
     results = {"args": vars(args), "params_millions": count_params(model) / 1e6,
                "train_seconds": train_time, "best_val_macro_f1": best}
+    if context_stats:
+        results["context_stats"] = context_stats
+    if not args.context:
+        try:
+            results["gflops_per_building"] = count_flops(model, side=64)
+        except Exception as e:  # FLOP counting is a nice-to-have, never fail a run over it
+            print("flop count skipped:", e)
     for split in ("val", "test"):
         if len(ds[split]) == 0:
             continue
@@ -140,16 +183,16 @@ def main() -> None:
 
     # rough inference latency (batch of 1, 20 runs)
     model.eval()
-    pre, post, _ = ds["test"][0]
-    pre, post = pre[None].to(device), post[None].to(device)
+    *xs, _ = ds["test"][0]
+    xs = [x[None].to(device) for x in xs]
     with torch.no_grad():
         for _ in range(3):
-            model(pre, post)
+            model(*xs)
         if device.type == "cuda":
             torch.cuda.synchronize()
         t0 = time.time()
         for _ in range(20):
-            model(pre, post)
+            model(*xs)
         if device.type == "cuda":
             torch.cuda.synchronize()
     results["latency_ms_per_building"] = (time.time() - t0) / 20 * 1000

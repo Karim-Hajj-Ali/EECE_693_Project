@@ -441,3 +441,351 @@ What this shows:
   we didn't record the power state at that time.
 - Not measured here: the classical baselines. Their whole run (feature extraction + 3 models + scoring)
   took ~2 minutes on CPU (Section 3), not broken down per model.
+
+## 15. Robustness of the trained models (stage 2)
+
+Code: `xbd_damage.robustness`. Nothing is retrained here. We take the trained checkpoints and re-score
+the held-out disaster after changing the **post** image only. The pre image is an archive image the
+responders already have, so the post image is the one that realistically shows up noisy, hazy or badly
+compressed. All models see the exact same corrupted images (the random parts are seeded per corruption
+and severity), so the comparison between models is paired.
+
+Corruptions, 5 severities each (on the 64 px crop, pixel range 0..1):
+
+| corruption | severity 1 .. 5 |
+|---|---|
+| Gaussian noise | sigma 0.02, 0.04, 0.08, 0.12, 0.18 |
+| blur | Gaussian sigma 0.5, 1, 1.5, 2, 3 px |
+| JPEG | quality 80, 50, 30, 15, 8 |
+| brightness | +0.05, +0.1, +0.2, +0.3, +0.4 |
+| contrast loss | contrast x0.8, 0.65, 0.5, 0.35, 0.2 |
+| haze | 10% to 50% blend with a bright layer |
+| pre/post misalignment | post shifted 1, 2, 4, 6, 8 px |
+| cloud occlusion | bright square over 5% to 45% of the crop |
+
+We also tried **colour matching** (histogram-match each post crop to its own pre crop, per channel).
+This tests the idea from the progress report that some false alarms come from lighting or sensor colour
+differences between the two dates. Finally we ran **adversarial attacks** on a fixed subset of 2,000 test
+buildings: FGSM and PGD-10 (L-inf, eps 0.5 to 8 /255, random start for PGD) and a targeted PGD that
+tries to push every damaged building to "no-damage".
+
+"False alarm" below = share of truly undamaged buildings predicted as any damage class. "Missed damage"
+= share of truly damaged buildings predicted as no-damage. Results are for the seed-0 checkpoints
+(the ones from the progress report). Files: `reports/results/robustness_{michael,fires}.{md,json}` and
+`reports/figures/robustness_{michael,fires}_{corruptions,error_types,adversarial,examples}.png`.
+
+### Corruptions
+
+| held out | model | clean macro-F1 | mean relative drop over all 40 settings | worst corruption (drop averaged over severities) |
+|---|---|---|---|---|
+| michael | post_only | 0.380 | 28.9% | Gaussian noise (69.4%) |
+| michael | early | 0.362 | 21.3% | Gaussian noise (57.8%) |
+| michael | siamese | 0.358 | **19.8%** | Gaussian noise (42.9%) |
+| fires | post_only | 0.339 | 12.9% | Gaussian noise (54.8%) |
+| fires | early | 0.349 | 17.2% | Gaussian noise (39.9%) |
+| fires | siamese | **0.403** | 17.5% | Gaussian noise (42.8%) |
+
+What we see:
+
+- **Noise is by far the worst thing for every model.** At the two highest noise levels post_only on the
+  fires drops to almost 0 macro-F1, because it starts calling everything one class. The siamese model
+  degrades the most gracefully under noise on both settings.
+- **On michael the siamese model is the most robust overall** (19.8% mean drop vs 28.9% for post_only).
+  Our guess is that comparing two images gives it a reference, so a change that hits the whole post
+  image is partly "explained" by the pre image instead of being read as damage.
+- **On the fires the picture is less clean.** post_only has the smallest mean drop, but only because
+  brightness and haze actually *raise* its score a bit (0.339 to 0.405 at brightness +0.2). Burned areas
+  are dark, so brightening the image seems to push some false "destroyed" calls back to no-damage. We
+  don't want to oversell this, it is one seed and it only happens on the fires.
+- **siamese barely cares about misalignment** (flat line up to 8 px on both settings) even though it
+  compares two images. The shared encoder plus global pooling makes it fairly shift tolerant. early
+  fusion, which stacks the two images pixel by pixel, loses a bit more at 6 to 8 px, which is what you
+  would expect.
+- Cloud occlusion hurts everyone steadily, roughly in line with how much of the building gets covered.
+
+### Colour matching (the lighting hypothesis)
+
+| held out | model | macro-F1 clean / colour-matched | false alarms clean / matched | missed damage clean / matched |
+|---|---|---|---|---|
+| michael | post_only | 0.380 / 0.276 | 0.241 / 0.364 | 0.569 / 0.582 |
+| michael | early | 0.362 / 0.298 | 0.211 / 0.093 | 0.569 / 0.790 |
+| michael | siamese | 0.358 / 0.294 | 0.152 / 0.157 | 0.666 / 0.746 |
+| fires | post_only | 0.339 / 0.288 | 0.337 / 0.341 | 0.205 / 0.227 |
+| fires | early | 0.349 / 0.305 | 0.259 / 0.191 | 0.240 / 0.251 |
+| fires | siamese | 0.403 / 0.374 | 0.248 / 0.188 | 0.073 / 0.207 |
+
+So the hypothesis is **only half right**. For the two models that use the pre image, matching the
+colours does cut false alarms (early on michael 0.211 to 0.093, siamese on fires 0.248 to 0.188), so
+part of the false alarms really are colour differences. But matching the histograms also erases real
+damage signal (burn scars, debris, flood water are colour changes too), so missed damage goes up and
+macro-F1 goes down for every model. Plain histogram matching is too blunt to use as a fix. A better
+version would match colours only on the background around the building, or learn it (colour jitter
+during training), which we leave as future work.
+
+### Adversarial attacks
+
+| held out | model | clean (2,000 subset) | FGSM 1/255 | PGD 1/255 | PGD 4/255 | damage hidden by targeted PGD at 2/255 |
+|---|---|---|---|---|---|---|
+| michael | post_only | 0.373 | 0.024 | 0.000 | 0.000 | 100% |
+| michael | early | 0.357 | 0.073 | 0.030 | 0.000 | 100% |
+| michael | siamese | 0.361 | 0.081 | 0.015 | 0.000 | 100% |
+| fires | post_only | 0.333 | 0.024 | 0.002 | 0.000 | 100% |
+| fires | early | 0.347 | 0.069 | 0.019 | 0.000 | 98.3% |
+| fires | siamese | 0.398 | 0.088 | 0.003 | 0.000 | 97.8% |
+
+None of the models are adversarially robust, which is normal for networks trained without any defence.
+A change of 1/255 per pixel (invisible to a person) is enough to wipe out the score, and a targeted
+attack at 2/255 makes basically every damaged building in the subset look undamaged. FGSM is sometimes
+weaker at 4/255 than at 1/255; that is a known quirk of one-step attacks, PGD is the number to trust.
+
+Why we think this matters for the report: if damage maps feed aid allocation, someone who controls or
+tampers with the post imagery could hide damage in a specific area and nobody looking at the images would
+notice. That is a real argument for keeping a human in the loop and for checking imagery provenance,
+and it goes in the ethics part of the report. It is not a practical threat model for our class project
+(the attacker needs our weights), so we did not try adversarial training.
+
+## 16. Three seeds per model, seed ensembles and calibration (stage 2)
+
+Everything in the progress report was one seed. We retrained post_only, early and siamese with seeds
+0, 1 and 2 on both settings (same settings as before: 10 epochs, 128 px, batch 64, sqrt weights).
+Machine: RTX 3060 Laptop (6 GB), two trainings at a time, so the times in the queue logs are not
+comparable with the 3050 Ti times in Section 14. Code: `xbd_damage.aggregate`, outputs
+`reports/results/seeds_{michael,fires}.{md,json}` and `reports/figures/seeds_{michael,fires}_*.png`.
+
+"Ensemble" = average of the 3 seeds' softmax outputs. The confidence intervals are the tile-level
+paired bootstrap (1,000 resamples of test tiles) on the ensembles, and we also list the per-seed
+differences so you can see if every seed agrees.
+
+**hurricane-michael held out (10,000 buildings)**
+
+| model | test macro-F1 (mean ± sd, 3 seeds) | ensemble macro-F1 | damage-F1 | F1 no / minor / major / destroyed |
+|---|---|---|---|---|
+| majority class | 0.197 | - | 0.000 | 0.790 / 0 / 0 / 0 |
+| GBDT on change features | 0.277 | - | 0.165 | 0.622 / 0.253 / 0.084 / 0.148 |
+| post_only | 0.362 ± 0.017 | 0.363 | 0.231 ± 0.056 | 0.749 / 0.231 / 0.130 / 0.336 |
+| early | **0.373 ± 0.015** | **0.387** | 0.256 ± 0.037 | 0.749 / 0.294 / 0.135 / 0.316 |
+| siamese | 0.359 ± 0.011 | 0.365 | 0.219 ± 0.053 | 0.766 / 0.234 / 0.111 / 0.325 |
+
+**santa-rosa + socal fires held out (20,000 buildings)**
+
+| model | test macro-F1 (mean ± sd) | ensemble macro-F1 | damage-F1 | F1 no / minor / major / destroyed |
+|---|---|---|---|---|
+| majority class | 0.220 | - | 0.000 | 0.881 / 0 / 0 / 0 |
+| GBDT on change features | 0.356 | - | 0.033 | 0.840 / 0.014 / 0.021 / 0.548 |
+| post_only | 0.359 ± 0.023 | 0.371 | 0.042 ± 0.004 | 0.768 / 0.023 / 0.021 / 0.625 |
+| early | 0.371 ± 0.019 | 0.382 | 0.038 ± 0.008 | 0.849 / 0.015 / 0.027 / 0.592 |
+| siamese | **0.407 ± 0.006** | **0.421** | 0.048 ± 0.004 | 0.839 / 0.023 / 0.027 / 0.740 |
+
+Paired differences (ensembles, 95% bootstrap CI over tiles):
+
+| setting | difference | macro-F1 | per-seed differences |
+|---|---|---|---|
+| michael | early - post_only | +0.024 [+0.008, +0.041] | -0.018, +0.023, +0.030 |
+| michael | siamese - post_only | +0.002 [-0.014, +0.018] | -0.022, +0.004, +0.011 |
+| michael | siamese - early | -0.022 [-0.039, -0.005] | -0.004, -0.019, -0.020 |
+| fires | early - post_only | +0.011 [-0.003, +0.024] | +0.009, +0.028, -0.004 |
+| fires | siamese - post_only | **+0.050 [+0.039, +0.060]** | +0.064, +0.060, +0.020 |
+| fires | siamese - early | +0.038 [+0.029, +0.049] | +0.055, +0.031, +0.024 |
+
+What changed compared to the progress report:
+
+- **The seed-to-seed spread (sd 0.01 to 0.02 macro-F1) is as big as most of the gaps we were
+  discussing.** In the progress report post_only looked best on michael (one seed). With three seeds
+  it is the other way around: early is the best on michael, and siamese is basically tied with
+  post_only. Honestly this was the most useful thing we learned overnight, because it means any
+  single-seed difference under ~0.03 should not be trusted.
+- **On the fires the siamese model is clearly better**, every seed agrees and the interval is far from
+  0 (+0.050). It also has by far the smallest spread (sd 0.006) and the best destroyed-class F1 (0.740).
+  So the answer to "does the pre image help" is: yes on the fires, and only through early fusion on
+  michael, where the gain is smaller.
+- **Ensembling 3 seeds adds about +0.01 macro-F1** for free on both settings (early on michael 0.373
+  to 0.387, siamese on fires 0.407 to 0.421).
+- minor and major damage are still close to useless on the fires (F1 around 0.02). The fires in xBD
+  are mostly all-or-nothing (a house burns down or it doesn't), so there are very few minor/major
+  examples to test on and the model rarely predicts them. damage-F1, which is a harmonic mean, gets
+  dragged to ~0.04 by those two classes even though destroyed is found well. That is why we report
+  macro-F1 as the main number and show per-class F1 next to it.
+
+### Calibration (are the probabilities trustworthy?)
+
+| setting | model (ensemble) | ECE | NLL | Brier | mean confidence | accuracy |
+|---|---|---|---|---|---|---|
+| michael | post_only | 0.173 | 1.136 | 0.565 | 0.78 | 0.61 |
+| michael | early | 0.133 | 1.003 | 0.536 | 0.75 | 0.62 |
+| michael | siamese | 0.178 | 1.170 | 0.556 | 0.80 | 0.62 |
+| fires | post_only | 0.028 | 0.919 | 0.476 | 0.67 | 0.64 |
+| fires | early | 0.052 | 0.751 | 0.359 | 0.71 | 0.75 |
+| fires | siamese | 0.032 | 0.687 | 0.348 | 0.73 | 0.75 |
+
+On the fires the probabilities are well calibrated (ECE about 0.03). On michael every model is
+**overconfident**: it says ~80% on average but is right ~62% of the time. The worrying part is that
+you only see this once you have the labels. On a real new disaster you'd have no idea which of the
+two situations you're in, so the raw softmax should not be shown to responders as a "confidence".
+We did not try temperature scaling. Our guess is it wouldn't help much here, because it would be fit
+on the validation split, which comes from the training disasters where the model does much better
+(val macro-F1 ~0.78 vs ~0.36 test on michael).
+
+### Deferring uncertain buildings to a person (risk-coverage)
+
+If the model only answers for the buildings it is most confident about and sends the rest to a human:
+
+| setting | model | accuracy at 100% / 80% / 50% coverage | damaged share among deferred (at 50%) |
+|---|---|---|---|
+| michael | early | 0.615 / 0.665 / 0.754 | 0.46 (vs 0.35 overall) |
+| michael | siamese | 0.621 / 0.684 / 0.770 | 0.46 |
+| fires | siamese | 0.754 / 0.836 / 0.938 | 0.22 (vs 0.21 overall) |
+
+On the fires, letting the model handle the 50% it is most sure about gives 94% accuracy. On michael
+the gain is smaller, but the buildings it defers are more often damaged than average, which is the
+right direction for a human-in-the-loop setup (the hard, damaged cases go to a person). Figures:
+`reports/figures/seeds_{michael,fires}_risk_coverage.png` and `_reliability.png`.
+
+## 17. Multimodal extension: GHSL population density (runs A to D of `MULTIMODAL_PLAN.md`)
+
+### Data and features
+
+- **Layer:** GHS-POP R2015A, epoch 2015, 250 m grid, World Mollweide (ESRI:54009), from the JRC
+  open data site (`data/ghsl/`, not committed, about 1 GB). Global, so it covers all 10 disasters.
+- **Time rule check:** the GeoTIFF inside the zip is dated 2016-08-30 and the release folder
+  2016-10-28. Every disaster in our data happened after that, except hurricane-matthew (Oct 2016),
+  where it is unclear if the data was public yet. We handle that with a masked-matthew run (below).
+- **Linking buildings:** we added the building centroid (mean of the footprint's lon/lat vertices,
+  from the `lng_lat` polygons in the labels) and some image metadata to `data/index.csv`, then
+  reprojected the centroids to Mollweide and read the raster there.
+- **Features (4 per building):** `log1p` population of the 250 m cell, `log1p` of the 3x3 (~750 m)
+  and 5x5 (~1.25 km) window sums, plus a missing flag. Standardised with training-set mean and sd
+  only. Variant "rank": each feature replaced by its percentile inside its own disaster, which removes
+  the "which region is this" information. Code: `xbd_damage.ghsl` (`features` and `report`), output
+  `data/context_ghsl.csv` keyed by building uid. No building had missing population.
+
+### EDA: does density say anything about damage?
+
+| disaster | median people in 3x3 window | Spearman(density, damage level) |
+|---|---|---|
+| guatemala-volcano | 117 | +0.271 |
+| hurricane-florence | 78 | -0.311 |
+| hurricane-harvey | 1,113 | -0.136 |
+| hurricane-matthew | 1,998 | -0.138 |
+| hurricane-michael | 492 | -0.046 |
+| mexico-earthquake | 5,563 | -0.005 |
+| midwest-flooding | 565 | -0.236 |
+| palu-tsunami | 2,457 | -0.162 |
+| santa-rosa-wildfire | 913 | -0.344 |
+| socal-fire | 194 | -0.375 |
+
+Inside most disasters, buildings in **less** dense areas are more damaged (strongest for the two
+fires, which makes sense: the houses at the edge of town near the vegetation burn). But the sign
+flips for the volcano, and the density levels themselves are very different between disasters
+(median 78 vs 5,563). So the relationship is real but not the same everywhere, which is exactly the
+setup where a model can learn something that doesn't transfer. Figures: `reports/figures/ghsl_population_eda.png`,
+`ghsl_map_hurricane-michael.png`, `ghsl_map_santa-rosa-wildfire.png`.
+
+### Run C: population only (no images)
+
+Gradient boosting on the 4 features, same held-out split (`reports/results/ghsl_context.md`):
+
+| held out | features | macro-F1 | majority class for reference |
+|---|---|---|---|
+| michael | raw log | 0.220 | 0.197 |
+| michael | rank within disaster | 0.249 | 0.197 |
+| fires | raw log | 0.196 | 0.220 |
+| fires | rank within disaster | 0.211 | 0.220 |
+
+Population alone is barely better than always guessing no-damage, and on the fires it is a bit worse.
+So there is no strong shortcut here, but also not much signal.
+
+### Run B vs run A: siamese with and without population (3 seeds each)
+
+Late fusion as planned: the 4 features go through a small MLP (4 to 32 to 32), get concatenated with
+the siamese image embedding, then a new head (256, ReLU, dropout 0.3, 4 classes). Modality dropout
+0.3 during training (the context vector is zeroed and the missing flag set for 30% of samples).
+Everything else identical to the image-only siamese.
+
+| held out | A: siamese (images) | B: siamese + population | B - A (ensembles, 95% CI) | per-seed B - A |
+|---|---|---|---|---|
+| michael | 0.359 ± 0.011 | 0.370 ± 0.009 | +0.009 [-0.002, +0.019] | +0.003, +0.023, +0.007 |
+| fires | **0.407 ± 0.006** | 0.384 ± 0.020 | **-0.020 [-0.024, -0.015]** | -0.024, -0.047, +0.002 |
+
+### Run D: does model B actually use the population input?
+
+We re-scored each B model with the context removed (zeroed + missing flag) or shuffled between
+buildings (`python -m xbd_damage.fusion check`, results in `runs/<run>/context_check.json`):
+
+| held out | seed | normal | context missing | context shuffled | predictions that change |
+|---|---|---|---|---|---|
+| michael | 0 | 0.361 | 0.365 | 0.359 | 1.3% / 0.8% |
+| michael | 1 | 0.371 | 0.369 | 0.368 | 1.0% / 1.2% |
+| michael | 2 | 0.378 | 0.382 | 0.378 | 2.5% / 1.4% |
+| fires | 0 | 0.379 | 0.376 | 0.377 | 2.7% / 2.9% |
+| fires | 1 | 0.367 | 0.367 | 0.364 | 3.1% / 3.7% |
+| fires | 2 | 0.407 | 0.405 | 0.404 | 2.6% / 3.3% |
+
+Taking the population away changes only 1 to 4% of the predictions and doesn't lower the score.
+So the network learned to mostly ignore it, which matches run C (there just isn't much signal in it).
+
+### Extra checks
+
+- **Rank features (shortcut check), seed 0:** michael 0.397, fires 0.395. The michael number is the
+  best single michael run we have, but removing the context at test time gives 0.396, so the gain does
+  not come from the population input at test time. Most likely it is seed luck (the spread is about
+  0.01 to 0.02). We only have seed 0 for this variant, so we don't draw any conclusion from it.
+- **Time rule (hurricane-matthew masked as missing), seed 0:** 0.372 vs 0.361 for the same seed
+  without the mask. So matthew's possibly-too-recent population data is not what drives anything.
+- **Robustness:** population does not make the model more robust. With image corruptions the mean
+  drop is 21.0% (B) vs 19.8% (A) on michael and 13.8% vs 17.5% on the fires, and adversarial results
+  are the same (`reports/results/robustness_{michael,fires}_ctx.md`). We had hoped the model would lean
+  on the population when the image gets bad, but it doesn't, which fits run D.
+- **Calibration:** B is a bit worse on the fires (NLL 0.819 vs 0.687).
+
+### Conclusion for the multimodal part
+
+Our success criterion in the plan was "B beats A across seeds with a bootstrap interval excluding 0,
+and D shows a drop". **It is not met.** On michael B is slightly ahead on all three seeds, but the
+interval includes 0 and D shows the model isn't using the input. On the fires B is worse. We think the
+main reasons are:
+
+1. 250 m cells are much bigger than a building, so neighbouring houses with very different damage get
+   the exact same values.
+2. The density-damage relationship changes sign and scale between disasters, so what is learned on
+   the training disasters doesn't carry over.
+3. The image already shows a lot of what density would tell you (how built-up the area around the
+   building is, in the 1.5x context crop).
+
+We still think this is a useful negative result. It shows the time rule and the leakage checks
+working, and it tells us the next modality should be something that is actually about the hazard
+(wind speed, flood depth, fire perimeter, see Section 7 of the plan) rather than about where people
+live. The GHS-POP R2023A 100 m check from the plan was not run.
+
+## 18. Where do the models fail? (failure analysis on the seed ensembles)
+
+Code: `xbd_damage.failure_analysis`. We joined the ensemble predictions with building size, how much
+of the crop falls outside the image tile (edge padding) and the image metadata from the xBD labels
+(off-nadir angle, days between the pre and post images). Accuracy intervals are tile-level bootstrap.
+Full tables for all three models: `reports/results/failures_{michael,fires}.md`, figures
+`reports/figures/failures_{michael,fires}.png`. Numbers below are for the siamese ensemble.
+
+One caveat first: inside one test disaster the metadata only takes 2 or 3 values (one per satellite
+pass), so these groups are also different places. We can't separate "the angle was bad" from "that
+neighbourhood was different". Treat this as hints, not causes.
+
+**Building size.** The smallest quarter of buildings is the hardest on the fires (accuracy 0.61 vs 0.82
+for the largest quarter, false alarms 0.33 vs 0.15). A small house is only a few pixels in a 64 px crop
+at this resolution. On michael size matters in a different way: the bigger the building, the more the
+model **misses** damage (missed damage 0.43 for the smallest quarter vs 0.82 for the largest). Large
+roofs with a few missing panels probably still look mostly intact from above.
+
+**Crops at the tile edge.** About 17% of crops stick out of the 1024 px tile and get padded. On
+michael that costs about 0.03 macro-F1 (0.369 fully inside vs 0.338 with 25% or more padding) and
+missed damage goes up. On the fires there is no effect. A cheap fix would be to crop from
+neighbouring tiles, or just shift the crop window inward.
+
+**Pre/post acquisition mismatch.** On santa-rosa, the tiles whose pre image was taken 143 days before
+the fire at 23 deg off-nadir have **0.44 false alarms**, against 0.23 for tiles with a pre image from
+112 days before at 6 deg. A more oblique, older pre image makes the two images look more different
+even where nothing happened, and the change-based model reads that as damage. This is the same
+direction as the colour-matching result in Section 15. On michael the two pre acquisitions (20 deg /
+318 days and 25 deg / 373 days) also have quite different results, but there the damage share is also
+very different between the two groups (0.42 vs 0.20), so we can't say much.
+
+**Post image off-nadir (fires).** The post image is 21 deg off-nadir for santa-rosa and 33 deg for
+socal, and the score is 0.435 vs 0.352. But again, that is just santa-rosa vs socal.

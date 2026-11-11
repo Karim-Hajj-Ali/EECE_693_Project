@@ -25,7 +25,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from .datasets import make_datasets
-from .models import build_model, count_params
+from .models import build_model, count_flops, count_params
 from .utils import save_json, seed_everything
 
 
@@ -118,13 +118,16 @@ def main() -> None:
     for spec in args.runs:
         name, run = spec.split("=", 1)
         run = Path(run)
-        model_name = json.loads((run / "results.json").read_text())["args"]["model"]
-        r = {"model": model_name, "params_millions": count_params(build_model(model_name, False)) / 1e6,
+        run_args = json.loads((run / "results.json").read_text())["args"]
+        model_name, bb = run_args["model"], run_args.get("backbone", "resnet18")
+        r = {"model": model_name, "backbone": bb,
+             "params_millions": count_params(build_model(model_name, False, backbone=bb)) / 1e6,
+             "gflops_per_building": count_flops(build_model(model_name, False, upsample=args.upsample, backbone=bb)),
              "checkpoint_mb": (run / "best.pt").stat().st_size / 2**20}
 
         # training: fresh ImageNet-initialised model, one full epoch on the training split
         seed_everything(args.seed)
-        model = build_model(model_name, pretrained=True, upsample=args.upsample).to(device)
+        model = build_model(model_name, pretrained=True, upsample=args.upsample, backbone=bb).to(device)
         loader = DataLoader(ds["train"], batch_size=args.batch_size, shuffle=True, num_workers=0,
                             pin_memory=device.type == "cuda")
         r["train_epoch"] = train_one_epoch(model, loader, device)
@@ -133,7 +136,7 @@ def main() -> None:
             torch.cuda.empty_cache()
 
         # inference with the trained checkpoint (fp32, as in evaluation)
-        model = build_model(model_name, pretrained=False, upsample=args.upsample).to(device)
+        model = build_model(model_name, pretrained=False, upsample=args.upsample, backbone=bb).to(device)
         model.load_state_dict(torch.load(run / "best.pt", map_location=device))
         model.eval()
         p1, q1 = pre1[None].to(device), post1[None].to(device)
@@ -162,11 +165,11 @@ def main() -> None:
         print(name, json.dumps(r))
 
     save_json(results, Path(args.out).with_suffix(".json"))
-    head = ("| model | params (M) | checkpoint (MB) | train s/epoch | peak GPU MB train | peak GPU MB infer (batch "
+    head = ("| model | params (M) | GFLOPs / building | checkpoint (MB) | train s/epoch | peak GPU MB train | peak GPU MB infer (batch "
             f"{args.batch_size}) | GPU latency ms (batch 1) | CPU latency ms (batch 1) | test-set s ({env['test_buildings']}) |")
-    lines = [head, "|" + "---|" * 9]
+    lines = [head, "|" + "---|" * 10]
     for name, r in results["models"].items():
-        lines.append(f"| {name} | {r['params_millions']:.2f} | {r['checkpoint_mb']:.1f} | {r['train_epoch']['seconds']:.1f} | "
+        lines.append(f"| {name} | {r['params_millions']:.2f} | {r['gflops_per_building']:.2f} | {r['checkpoint_mb']:.1f} | {r['train_epoch']['seconds']:.1f} | "
                      f"{r['train_epoch'].get('peak_alloc_mb', float('nan')):.0f} | {r['inference_peak_alloc_mb'] or float('nan'):.0f} | "
                      f"{r['latency_gpu_batch1']['median_ms']:.2f} | {r['latency_cpu_batch1']['median_ms']:.1f} | "
                      f"{r['test_set_seconds']:.1f} |")

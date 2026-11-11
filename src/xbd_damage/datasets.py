@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from .splits import split_mask
+from .splits import _tile_bucket, adjacent_label_noise, random_tile_split, split_mask
 from .utils import load_shards
 
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
@@ -46,12 +46,95 @@ class CropPairs(Dataset):
         return pre, post, int(self.y[i])
 
 
-def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0.1, seed: int = 0):
+class CropPairsCtx(CropPairs):
+    """CropPairs plus a small context vector per building: yields (pre, post, ctx, label).
+
+    ctx = [feature_1 .. feature_k, missing_flag]. With modality dropout (training only) a random
+    share of samples get their features zeroed and the missing flag set, so the model learns to
+    work when the context layer is not available and can not lean on it completely.
+    """
+
+    def __init__(self, base: CropPairs, ctx: np.ndarray, ctx_dropout: float = 0.0):
+        self.__dict__.update(base.__dict__)
+        self.ctx = torch.from_numpy(ctx.astype(np.float32))
+        self.ctx_dropout = ctx_dropout
+
+    def __getitem__(self, i: int):
+        pre, post, y = super().__getitem__(i)
+        c = self.ctx[i].clone()
+        if self.augment and self.ctx_dropout > 0 and torch.rand(()) < self.ctx_dropout:
+            c[:-1] = 0.0
+            c[-1] = 1.0
+        return pre, post, c, y
+
+
+def context_matrix(data: dict, path: str, features: str = "log", mask_disasters=None) -> np.ndarray:
+    """(N, 4) context for the shard rows: 3 population features + missing flag, joined on tile/uid."""
+    import pandas as pd
+
+    cols = [f"{features}_pop_{k}" for k in ("cell", "3x3", "5x5")]
+    ctx = pd.read_csv(path, usecols=["tile_id", "uid"] + cols + ["ghsl_missing"])
+    keys = pd.DataFrame({"tile_id": data["tile_id"], "uid": data["uid"], "disaster": data["disaster"]})
+    m = keys.merge(ctx, on=["tile_id", "uid"], how="left")
+    if len(m) != len(keys):
+        raise ValueError("context file has duplicate buildings")
+    X = m[cols].to_numpy(dtype=np.float64)
+    miss = m["ghsl_missing"].fillna(1).to_numpy(dtype=np.float64)
+    miss[np.isnan(X).any(1)] = 1
+    if mask_disasters:
+        miss[np.isin(keys["disaster"], list(mask_disasters))] = 1
+    X[miss == 1] = 0.0
+    return np.column_stack([X, miss])
+
+
+def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0.1, seed: int = 0,
+                  exclude_train: list[str] | None = None, random_split: float | None = None,
+                  label_noise: float = 0.0, train_frac: float = 1.0, context: dict | None = None):
+    """train / val / test datasets.
+
+    exclude_train : disasters dropped from train and val (they are not in test either, unless listed
+                    in test_disasters). Used for the flood-exclusion experiment.
+    random_split  : if set, ignore test_disasters and send this share of random tiles (from all
+                    disasters) to test instead.
+    label_noise   : share of train AND val labels moved one damage level (test labels stay clean).
+                    Val is noisy too because in practice the labels we select models with would be
+                    just as imperfect as the training labels.
+    train_frac    : keep only this share of the training *tiles* (val and test unchanged). The subsets
+                    are nested, so the 10% tiles are inside the 25% tiles, and so on.
+    context       : {"path", "features" ("log" or "rank"), "dropout", "mask_disasters"} to add the
+                    population context (see xbd_damage.ghsl). Features are standardised with the
+                    mean / std of the TRAINING buildings only.
+    """
     data = load_shards(shard_dir)
-    masks = {s: split_mask(data["disaster"], data["tile_id"], s, test_disasters, val_frac, seed)
-             for s in ("train", "val", "test")}
-    return {
+    if random_split:
+        lab = random_tile_split(data["tile_id"], random_split, val_frac, seed)
+        masks = {s: lab == s for s in ("train", "val", "test")}
+    else:
+        masks = {s: split_mask(data["disaster"], data["tile_id"], s, test_disasters, val_frac, seed)
+                 for s in ("train", "val", "test")}
+    if exclude_train:
+        keep = ~np.isin(data["disaster"], list(exclude_train))
+        masks["train"] &= keep
+        masks["val"] &= keep
+    if train_frac < 1.0:
+        masks["train"] &= np.array([_tile_bucket(t, "train-frac") < train_frac for t in data["tile_id"]])
+    out = {
         "train": CropPairs(data, masks["train"], augment=True),
         "val": CropPairs(data, masks["val"]),
         "test": CropPairs(data, masks["test"]),
     }
+    if label_noise > 0:
+        for i, s in enumerate(("train", "val")):
+            ds = out[s]
+            ds.y_clean = ds.y.copy()
+            ds.y = adjacent_label_noise(ds.y, label_noise, seed + i)
+    if context:
+        C = context_matrix(data, context["path"], context.get("features", "log"), context.get("mask_disasters"))
+        tr = masks["train"] & (C[:, -1] == 0)
+        mu, sd = C[tr, :-1].mean(0), C[tr, :-1].std(0) + 1e-6
+        C[:, :-1] = np.where(C[:, -1:] == 1, 0.0, (C[:, :-1] - mu) / sd)
+        for s in ("train", "val", "test"):
+            out[s] = CropPairsCtx(out[s], C[masks[s]], context.get("dropout", 0.0) if s == "train" else 0.0)
+        out["context_stats"] = {"mean": mu.tolist(), "std": sd.tolist(),
+                                "missing_share": {s: float(C[masks[s], -1].mean()) for s in ("train", "val", "test")}}
+    return out

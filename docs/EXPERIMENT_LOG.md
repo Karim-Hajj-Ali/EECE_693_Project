@@ -24,6 +24,14 @@ disasters (seed 0). Macro-F1 / damage-F1 average only over classes present in th
 | R05 | siamese | hurricane-michael | 0.3554 | 0.2309 | 0.5993 | ResNet-18 pretrained, shared enc, 10 ep, up128 |
 | R06 | post_only | santa-rosa-wildfire + socal-fire | 0.3626 | 0.0484 | 0.6177 | same settings as michael runs |
 | R06 | siamese | santa-rosa-wildfire + socal-fire | 0.4027 | 0.0469 | 0.7056 | same settings as michael runs |
+| R11 | post_only | hurricane-michael | 0.362 ± 0.017 | 0.231 ± 0.056 | 0.594 ± 0.021 | 3 seeds, mean ± sd (stage 2) |
+| R11 | early | hurricane-michael | 0.373 ± 0.015 | 0.256 ± 0.037 | 0.595 ± 0.022 | 3 seeds |
+| R11 | siamese | hurricane-michael | 0.359 ± 0.011 | 0.219 ± 0.053 | 0.610 ± 0.004 | 3 seeds |
+| R11 | post_only | santa-rosa-wildfire + socal-fire | 0.359 ± 0.023 | 0.042 ± 0.004 | 0.613 ± 0.041 | 3 seeds |
+| R11 | early | santa-rosa-wildfire + socal-fire | 0.371 ± 0.019 | 0.038 ± 0.008 | 0.713 ± 0.041 | 3 seeds |
+| R11 | siamese | santa-rosa-wildfire + socal-fire | 0.407 ± 0.006 | 0.048 ± 0.004 | 0.716 ± 0.017 | 3 seeds |
+| R13 | siamese + GHSL | hurricane-michael | 0.370 ± 0.009 | 0.244 ± 0.021 | 0.602 ± 0.018 | 3 seeds, late fusion |
+| R13 | siamese + GHSL | santa-rosa-wildfire + socal-fire | 0.384 ± 0.020 | 0.037 ± 0.007 | 0.649 ± 0.056 | 3 seeds, late fusion |
 
 ## R01 — classical baselines, hurricane-michael held out
 
@@ -401,3 +409,104 @@ test set = all 10,000 michael buildings incl. data loading. Peak GPU memory = Py
 Params: post_only 11.18 M, early 11.19 M, siamese 11.57 M. Checkpoints: 42.7 / 42.7 / 44.2 MB.
 post_only's 7.26 ms GPU latency in run 1 is a warm-up artifact (it was measured first; 4.87 ms when
 measured last).
+
+## Stage 2 runs (overnight 2026-11-10/11, Karim's laptop)
+
+Machine for everything from here on: RTX 3060 Laptop GPU (6 GB), Intel i7-10750H, 15.8 GB RAM, on
+mains power, usually **two trainings at the same time** (one per queue), so training minutes below are
+not comparable with R10 or with each other. Crops were rebuilt locally into `data\crops` with the same
+command and seed as before and came out identical (85,273 buildings, same split sizes and class counts).
+All training runs use the R04 settings (ResNet-18 ImageNet, 10 epochs, `--upsample 128`, batch 64,
+sqrt class weights, workers 0) unless the entry says otherwise. They were launched by
+`scripts\run_queue.ps1 -Set <seeds|multimodal|extras|backbones>`, which writes `runs\<name>\stdout.log`
+and one line per finished run in `runs\queue_<set>.log`. Example of the command the script runs:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m xbd_damage.train --shards data\crops --model siamese --test-disasters hurricane-michael `
+    --epochs 10 --upsample 128 --batch-size 64 --workers 0 --seed 1 --out runs\siamese_michael_s1
+```
+
+## R11: three seeds per model, both settings (queue `seeds`)
+
+seed 0 of these is a rerun of R04 to R06 on this machine (post_only michael 0.3795 here vs 0.3704 in
+R04, same code and seed, so GPU nondeterminism alone moves the score by ~0.01).
+
+| run dir | seed | val macro-F1 | test macro-F1 | damage-F1 | acc | ordinal MAE | F1 no / minor / major / destroyed | train min |
+|---|---|---|---|---|---|---|---|---|
+| post_only_michael_s0 | 0 | 0.7945 | 0.3795 | 0.2732 | 0.5847 | 0.5395 | 0.736 / 0.297 / 0.143 / 0.341 | 12 |
+| post_only_michael_s1 | 1 | 0.7352 | 0.3449 | 0.1674 | 0.5800 | 0.5838 | 0.737 / 0.229 / 0.065 / 0.348 | 36 |
+| post_only_michael_s2 | 2 | 0.7573 | 0.3605 | 0.2517 | 0.6183 | 0.5339 | 0.774 / 0.167 / 0.183 / 0.318 | 24 |
+| early_michael_s0 | 0 | 0.8036 | 0.3615 | 0.2205 | 0.6001 | 0.4996 | 0.755 / 0.307 / 0.099 / 0.285 | 23 |
+| early_michael_s1 | 1 | 0.7439 | 0.3678 | 0.2541 | 0.5714 | 0.5424 | 0.722 / 0.322 / 0.126 / 0.301 | 32 |
+| early_michael_s2 | 2 | 0.7843 | 0.3906 | 0.2937 | 0.6147 | 0.5138 | 0.769 / 0.252 / 0.179 / 0.363 | 25 |
+| siamese_michael_s0 | 0 | 0.8034 | 0.3579 | 0.2375 | 0.6140 | 0.5507 | 0.770 / 0.212 / 0.130 / 0.320 | 39 |
+| siamese_michael_s1 | 1 | 0.7393 | 0.3486 | 0.1595 | 0.6101 | 0.5212 | 0.768 / 0.252 / 0.060 / 0.313 | 42 |
+| siamese_michael_s2 | 2 | 0.7931 | 0.3711 | 0.2601 | 0.6070 | 0.5314 | 0.760 / 0.237 / 0.144 / 0.343 | 42 |
+| post_only_fires_s0 | 0 | 0.7277 | 0.3392 | 0.0431 | 0.6034 | 0.6864 | 0.771 / 0.026 / 0.020 / 0.540 | 34 |
+| post_only_fires_s1 | 1 | 0.6812 | 0.3548 | 0.0381 | 0.5767 | 0.6528 | 0.734 / 0.017 / 0.024 / 0.645 | 33 |
+| post_only_fires_s2 | 2 | 0.6973 | 0.3842 | 0.0449 | 0.6576 | 0.6000 | 0.798 / 0.027 / 0.020 / 0.692 | 20 |
+| early_fires_s0 | 0 | 0.7287 | 0.3486 | 0.0371 | 0.6664 | 0.6044 | 0.821 / 0.015 / 0.027 / 0.532 | 18 |
+| early_fires_s1 | 1 | 0.6753 | 0.3830 | 0.0471 | 0.7421 | 0.4723 | 0.865 / 0.020 / 0.032 / 0.615 | 21 |
+| early_fires_s2 | 2 | 0.7209 | 0.3807 | 0.0304 | 0.7301 | 0.4963 | 0.861 / 0.012 / 0.023 / 0.627 | 21 |
+| siamese_fires_s0 | 0 | 0.7344 | 0.4034 | 0.0487 | 0.7203 | 0.4562 | 0.849 / 0.024 / 0.027 / 0.714 | 15 |
+| siamese_fires_s1 | 1 | 0.6905 | 0.4143 | 0.0439 | 0.7301 | 0.4626 | 0.845 / 0.020 / 0.027 / 0.766 | 30 |
+| siamese_fires_s2 | 2 | 0.7328 | 0.4043 | 0.0509 | 0.6979 | 0.5162 | 0.824 / 0.026 / 0.027 / 0.740 | 31 |
+
+Aggregated (mean ± sd, seed ensemble, paired tile bootstrap, calibration):
+
+```powershell
+python -m xbd_damage.aggregate --name michael --group post_only=runs/post_only_michael_s? early=runs/early_michael_s? `
+    siamese=runs/siamese_michael_s? siamese_ctx=runs/siamese_ctx_michael_s? --baseline reports/results/baseline_michael.json `
+    --pairs post_only:early post_only:siamese early:siamese siamese:siamese_ctx --out reports/results/seeds_michael --fig-dir reports/figures
+# same with fires
+```
+
+Results in `reports/results/seeds_{michael,fires}.md` and TECHNICAL_NOTES Section 16.
+
+## R12: robustness of the seed-0 checkpoints (no training)
+
+```powershell
+python -m xbd_damage.robustness run --runs "runs/*_michael_s0" "runs/*_fires_s0" --shards data\crops
+python -m xbd_damage.robustness report --name michael --group post_only=runs/post_only_michael_s? early=runs/early_michael_s? `
+    siamese=runs/siamese_michael_s? --shards data\crops --out reports/results/robustness_michael --fig-dir reports/figures
+```
+
+8 corruptions x 5 severities on the post image, colour matching, FGSM / PGD-10 / targeted PGD on
+2,000 test buildings. Each run writes `runs\<run>\robustness.json`. Summary tables in
+`reports/results/robustness_{michael,fires}.md` and TECHNICAL_NOTES Section 15. Only seed 0 was
+scored; seeds 1 and 2 were not run through the robustness suite.
+
+## R13: GHSL population context (multimodal runs A to D)
+
+```powershell
+python -m xbd_damage.ghsl features --raster data\ghsl\...\GHS_POP_GPW42015_GLOBE_R2015A_54009_250_v1_0.tif `
+    --index data\index.csv --out data\context_ghsl.csv
+python -m xbd_damage.ghsl report --context data\context_ghsl.csv --shards data\crops --out reports/results/ghsl_context   # EDA + run C
+# run B: run_queue.ps1 -Set multimodal (adds --context data\context_ghsl.csv --context-dropout 0.3 --context-features log|rank)
+python -m xbd_damage.fusion check --runs "runs/siamese_ctx*" --shards data\crops          # run D
+```
+
+| run dir | seed | val macro-F1 | test macro-F1 | damage-F1 | acc | ordinal MAE | F1 no / minor / major / destroyed | train min |
+|---|---|---|---|---|---|---|---|---|
+| siamese_ctx_michael_s0 | 0 | 0.8029 | 0.3608 | 0.2493 | 0.6158 | 0.5459 | 0.771 / 0.215 / 0.145 / 0.313 | 61 |
+| siamese_ctx_michael_s1 | 1 | 0.7471 | 0.3711 | 0.2214 | 0.5818 | 0.5389 | 0.734 / 0.321 / 0.094 / 0.336 | 60 |
+| siamese_ctx_michael_s2 | 2 | 0.7904 | 0.3777 | 0.2619 | 0.6087 | 0.5233 | 0.760 / 0.260 / 0.137 / 0.354 | 37 |
+| siamese_ctx_fires_s0 | 0 | 0.7421 | 0.3792 | 0.0349 | 0.6510 | 0.5970 | 0.797 / 0.016 / 0.020 / 0.684 | 32 |
+| siamese_ctx_fires_s1 | 1 | 0.6797 | 0.3674 | 0.0313 | 0.5924 | 0.6010 | 0.737 / 0.012 / 0.024 / 0.696 | 30 |
+| siamese_ctx_fires_s2 | 2 | 0.7362 | 0.4066 | 0.0446 | 0.7046 | 0.4986 | 0.831 / 0.025 / 0.021 / 0.750 | 29 |
+| siamese_ctxrank_fires_s0 | 0 | 0.7291 | 0.3951 | 0.0393 | 0.6643 | 0.5367 | 0.797 / 0.018 / 0.023 / 0.743 | 30 |
+| siamese_ctxrank_michael_s0 | 0 | 0.7954 | 0.3971 | 0.2936 | 0.6095 | 0.5220 | 0.761 / 0.303 / 0.160 / 0.364 | 41 |
+| siamese_ctx_michael_maskmatthew_s0 | 0 | 0.8060 | 0.3715 | 0.2362 | 0.6127 | 0.5322 | 0.762 / 0.260 / 0.112 / 0.352 | 36 |
+
+Run D (context removed / shuffled at test time) is in each run's `context_check.json`. Discussion in
+TECHNICAL_NOTES Section 17.
+
+## R14: failure analysis on the seed ensembles (no training)
+
+```powershell
+python -m xbd_damage.failure_analysis --index data\index.csv --group post_only=runs/post_only_michael_s? `
+    early=runs/early_michael_s? siamese=runs/siamese_michael_s? --name michael --out reports/results/failures_michael --fig-dir reports/figures
+```
+
+Output `reports/results/failures_{michael,fires}.md`, TECHNICAL_NOTES Section 18.

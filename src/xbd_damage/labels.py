@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -58,10 +60,59 @@ class Building:
     area: float
     pre_path: str
     post_path: str
+    # Location and acquisition metadata (NaN / "" when the label file does not have them).
+    # lon/lat = centre of the building's lon/lat polygon, used to join context layers (GHSL).
+    lon: float = math.nan
+    lat: float = math.nan
+    pre_date: str = ""
+    post_date: str = ""
+    days_between: float = math.nan
+    off_nadir_pre: float = math.nan
+    off_nadir_post: float = math.nan
+    sun_elev_post: float = math.nan
+    gsd_pre: float = math.nan
 
 
 def tile_id_from_label(path: Path) -> str:
     return path.stem.replace(POST_SUFFIX, "").replace(PRE_SUFFIX, "")
+
+
+def _float(meta: dict, key: str) -> float:
+    try:
+        return float(meta[key])
+    except (KeyError, TypeError, ValueError):
+        return math.nan
+
+
+def _parse_date(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def lnglat_centres(data: dict) -> dict[str, tuple[float, float]]:
+    """uid -> (lon, lat) centre of each building polygon in ``features.lng_lat``.
+
+    The centre is the mean of the ring's vertices (closing vertex dropped). For buildings that are a
+    few metres wide this is within a fraction of a metre of the true centroid, far below the 250 m
+    grid we sample with it.
+    """
+    out = {}
+    for feat in data.get("features", {}).get("lng_lat", []):
+        uid = feat.get("properties", {}).get("uid")
+        if uid is None:
+            continue
+        try:
+            ring = parse_wkt_polygon(feat["wkt"])
+        except (KeyError, ValueError):
+            continue
+        if len(ring) > 3 and np.allclose(ring[0], ring[-1]):
+            ring = ring[:-1]
+        out[str(uid)] = (float(ring[:, 0].mean()), float(ring[:, 1].mean()))
+    return out
 
 
 def read_post_label(label_path: str | Path) -> list[Building]:
@@ -80,6 +131,25 @@ def read_post_label(label_path: str | Path) -> list[Building]:
     pre_path = str(img_dir / f"{tile}{PRE_SUFFIX}.png")
     post_path = str(img_dir / f"{tile}{POST_SUFFIX}.png")
 
+    # the pre-disaster label file only adds acquisition metadata (no damage labels)
+    pre_meta = {}
+    pre_label = label_path.with_name(f"{tile}{PRE_SUFFIX}.json")
+    if pre_label.exists():
+        with open(pre_label) as f:
+            pre_meta = json.load(f).get("metadata", {})
+    pre_dt, post_dt = _parse_date(pre_meta.get("capture_date")), _parse_date(meta.get("capture_date"))
+    days_between = (post_dt - pre_dt).total_seconds() / 86400 if pre_dt and post_dt else math.nan
+    centres = lnglat_centres(data)
+    tile_meta = dict(
+        pre_date=pre_dt.date().isoformat() if pre_dt else "",
+        post_date=post_dt.date().isoformat() if post_dt else "",
+        days_between=days_between,
+        off_nadir_pre=_float(pre_meta, "off_nadir_angle"),
+        off_nadir_post=_float(meta, "off_nadir_angle"),
+        sun_elev_post=_float(meta, "sun_elevation"),
+        gsd_pre=_float(pre_meta, "gsd"),
+    )
+
     out: list[Building] = []
     for feat in data.get("features", {}).get("xy", []):
         props = feat.get("properties", {})
@@ -92,10 +162,12 @@ def read_post_label(label_path: str | Path) -> list[Building]:
             poly = parse_wkt_polygon(feat["wkt"])
         except (KeyError, ValueError):
             continue
+        uid = str(props.get("uid", f"{tile}-{len(out)}"))
+        lon, lat = centres.get(uid, (math.nan, math.nan))
         out.append(
             Building(
                 tile_id=tile,
-                uid=str(props.get("uid", f"{tile}-{len(out)}")),
+                uid=uid,
                 disaster=disaster,
                 disaster_type=str(meta.get("disaster_type", "unknown")),
                 sensor=str(meta.get("sensor", "unknown")),
@@ -109,6 +181,9 @@ def read_post_label(label_path: str | Path) -> list[Building]:
                 area=polygon_area(poly),
                 pre_path=pre_path,
                 post_path=post_path,
+                lon=lon,
+                lat=lat,
+                **tile_meta,
             )
         )
     return out

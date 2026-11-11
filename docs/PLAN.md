@@ -28,14 +28,17 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
 - [ ] Run EDA on real xBD and commit the figures to `reports/figures/`
 - [x] Fill in `docs/EXPERIMENT_LOG.md` with the first baseline numbers
 - [x] Grad-CAM / saliency maps for the siamese model (and post_only), `xbd_damage.gradcam`
-- [ ] Multiple seeds (3 per model for the final report) + confidence intervals
-  (tile-level paired bootstrap already in `xbd_damage.compare`)
-- [ ] Robustness: noise / blur / brightness shifts at test time, label-noise training
+- [x] Multiple seeds (3 per model) + confidence intervals, `xbd_damage.aggregate` (TECHNICAL_NOTES Section 16)
+- [x] Robustness: 8 corruptions, colour matching, adversarial attacks (`xbd_damage.robustness`, Section 15)
+- [ ] Label-noise training (10 / 20 / 40%), queue `extras`
 - [x] Efficiency table: params, latency, memory per model (`xbd_damage.efficiency`, TECHNICAL_NOTES §14)
 - [x] Multimodal plan: OpenStreetMap building tags / population density as extra inputs (check data availability at disaster time), see `docs/MULTIMODAL_PLAN.md`
-- [ ] Implement modality 1 (GHSL 2015 population, late fusion) once the plan is approved
+- [x] Implement modality 1 (GHSL 2015 population, late fusion), runs A to D (Section 17, negative result)
+- [ ] Optional: GHS-POP R2023A 100 m check, hazard-intensity modality (plan Section 7)
 - [ ] Test the flood/major-damage hypothesis directly (retrain without flood disasters or reweight)
-- [ ] Uncertainty estimation (MC dropout or deep ensembles)
+- [x] Uncertainty: 3-seed deep ensembles, ECE / NLL / Brier, reliability and risk-coverage (Section 16)
+- [x] Failure analysis by building size, tile edge and image metadata (Section 18)
+- [ ] Human evaluation: all three of us label the 120 buildings in `reports/human_eval/label_buildings.html` (see `STAGE2_RESULTS.md`)
 - [ ] Optional: footprint localisation with a segmentation network
 - [ ] Gantt chart and per-member contribution table for the report
 
