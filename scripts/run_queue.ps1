@@ -13,6 +13,10 @@ Usage (from the project root):
            rank-feature shortcut check and the hurricane-matthew time-rule check.
            Needs data\context_ghsl.csv (python -m xbd_damage.ghsl features ...).
   backbones : siamese on michael with MobileNetV3, EfficientNet-B0, ResNet-34 and ResNet-50.
+  hazard : siamese + terrain / hazard-footprint context (data\context_hazard.csv from xbd_damage.hazard),
+           with and without the hazard-type one-hots, 3 seeds per setting.
+  lodo   : leave-one-disaster-out, post_only and siamese, every disaster held out on its own
+           (michael is skipped, it is the same run as post_only_michael_s0 / siamese_michael_s0).
 
 Every run uses the same settings as the progress report (10 epochs, 128 px, batch 64, sqrt class
 weights, workers 0). A run is skipped when its results.json already exists, so the script can be
@@ -20,10 +24,12 @@ stopped and started again without losing anything. Each run writes its console o
 <run dir>\stdout.log, and one line per finished run goes to runs\queue_<set>.log.
 #>
 param(
-    [ValidateSet("seeds", "extras", "multimodal", "backbones")][string]$Set = "seeds",
+    [ValidateSet("seeds", "extras", "multimodal", "backbones", "lodo", "hazard")][string]$Set = "seeds",
     [string]$Python = ".\.venv\Scripts\python.exe",
     [string]$Shards = "data\crops",
-    [string]$Runs = "runs"
+    [string]$Runs = "runs",
+    # go through the jobs from the end, so a second copy of the same queue can share the work
+    [switch]$Reverse
 )
 
 $ErrorActionPreference = "Continue"
@@ -55,6 +61,27 @@ if ($Set -eq "seeds") {
         $jobs += Job "siamese_${k}_scratch_s0" "siamese" $settings[$k] 0 @("--no-pretrained")
     }
 }
+elseif ($Set -eq "hazard") {
+    $ctx = @("--context", "data\context_hazard.csv", "--context-dropout", "0.3")
+    foreach ($s in 0, 1, 2) {
+        foreach ($k in $settings.Keys) {
+            $jobs += Job "siamese_hz_${k}_s$s" "siamese" $settings[$k] $s ($ctx + @("--context-features", "generic"))
+            $jobs += Job "siamese_hztype_${k}_s$s" "siamese" $settings[$k] $s ($ctx + @("--context-features", "generic_type"))
+        }
+    }
+}
+elseif ($Set -eq "lodo") {
+    # the hazard-context runs are the multimodal part of the project, so they go before this long
+    # sweep. Finished runs are skipped, so running the hazard set here and again later is harmless.
+    if (-not $Reverse) { powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Set hazard }
+    $all = @("guatemala-volcano", "hurricane-florence", "hurricane-harvey", "hurricane-matthew",
+             "mexico-earthquake", "midwest-flooding", "palu-tsunami", "santa-rosa-wildfire", "socal-fire")
+    foreach ($m in "post_only", "siamese") {
+        foreach ($d in $all) {
+            $jobs += Job "${m}_lodo_${d}_s0" $m @($d) 0
+        }
+    }
+}
 elseif ($Set -eq "backbones") {
     # accuracy vs compute: same siamese design and settings, different ImageNet backbones
     foreach ($b in "mobilenet_v3_large", "efficientnet_b0", "resnet34", "resnet50") {
@@ -81,9 +108,12 @@ elseif ($Set -eq "multimodal") {
 }
 else {
     # label noise: flip a fraction of training labels to a neighbouring damage level
-    foreach ($p in 0.1, 0.2, 0.4) {
-        $tag = [int]($p * 100)
-        $jobs += Job "siamese_michael_noise${tag}_s0" "siamese" $settings["michael"] 0 @("--label-noise", "$p")
+    # 3 seeds per noise level (seed 0 first, so one full curve exists early)
+    foreach ($s in 0, 1, 2) {
+        foreach ($p in 0.1, 0.2, 0.4) {
+            $tag = [int]($p * 100)
+            $jobs += Job "siamese_michael_noise${tag}_s$s" "siamese" $settings["michael"] $s @("--label-noise", "$p")
+        }
     }
     # flood hypothesis: does major damage on michael improve without the flood disasters in training?
     foreach ($m in "post_only", "siamese") {
@@ -104,13 +134,22 @@ $status = Join-Path $Runs "queue_$Set.log"
 New-Item -ItemType Directory -Force $Runs | Out-Null
 "[$(Get-Date -Format s)] queue '$Set' started, $($jobs.Count) jobs" | Add-Content $status
 
+if ($Reverse) { [array]::Reverse($jobs) }
 foreach ($j in $jobs) {
     $out = Join-Path $Runs $j.name
     if (Test-Path (Join-Path $out "results.json")) {
         "[$(Get-Date -Format s)] skip  $($j.name) (already done)" | Add-Content $status
         continue
     }
+    # claim.txt holds the process id of the queue training this run; if that process is still alive,
+    # another copy of the queue is on it, so leave it alone
+    $claim = Join-Path $out "claim.txt"
+    if ((Test-Path $claim) -and (Get-Process -Id ([int](Get-Content $claim -Raw)) -ErrorAction SilentlyContinue)) {
+        "[$(Get-Date -Format s)] skip  $($j.name) (another queue is running it)" | Add-Content $status
+        continue
+    }
     New-Item -ItemType Directory -Force $out | Out-Null
+    "$PID" | Set-Content $claim
     $argList = @("-m", "xbd_damage.train", "--shards", $Shards, "--model", $j.model,
                  "--test-disasters") + $j.test + @("--epochs", "10", "--upsample", "128", "--batch-size", "64",
                  "--workers", "0", "--seed", "$($j.seed)", "--out", $out) + $j.extra

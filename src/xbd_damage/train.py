@@ -59,11 +59,14 @@ def main() -> None:
                     help="disasters removed from train/val (e.g. the floods, to test the major-damage hypothesis)")
     ap.add_argument("--random-split", type=float, default=None,
                     help="share of random tiles from ALL disasters used as test (ignores --test-disasters)")
+    ap.add_argument("--val-disasters", nargs="*", default=None,
+                    help="validate on these whole disasters (left out of training) instead of random tiles")
     ap.add_argument("--train-frac", type=float, default=1.0,
                     help="use only this share of the training tiles (learning curve)")
     ap.add_argument("--context", default=None,
                     help="context CSV from xbd_damage.ghsl (multimodal late fusion); omit for image-only")
-    ap.add_argument("--context-features", choices=["log", "rank"], default="log")
+    ap.add_argument("--context-features", choices=["log", "rank", "generic", "generic_type"], default="log",
+                    help="log/rank: GHSL population; generic(_type): f_ (and t_) columns from xbd_damage.hazard")
     ap.add_argument("--context-dropout", type=float, default=0.3, help="modality dropout rate during training")
     ap.add_argument("--context-mask", nargs="*", default=None,
                     help="disasters whose context is treated as missing (time-rule check, e.g. hurricane-matthew)")
@@ -83,7 +86,8 @@ def main() -> None:
                    "mask_disasters": args.context_mask}
     ds = make_datasets(args.shards, args.test_disasters, args.val_frac, args.seed,
                        exclude_train=args.exclude_train, random_split=args.random_split,
-                       label_noise=args.label_noise, train_frac=args.train_frac, context=ctx_cfg)
+                       label_noise=args.label_noise, train_frac=args.train_frac, context=ctx_cfg,
+                       val_disasters=args.val_disasters)
     context_stats = ds.pop("context_stats", None)
     print({k: len(v) for k, v in ds.items()})
     if context_stats:

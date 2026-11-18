@@ -69,8 +69,28 @@ class CropPairsCtx(CropPairs):
 
 
 def context_matrix(data: dict, path: str, features: str = "log", mask_disasters=None) -> np.ndarray:
-    """(N, 4) context for the shard rows: 3 population features + missing flag, joined on tile/uid."""
+    """Context for the shard rows, joined on tile/uid: [features..., missing flag].
+
+    features "log" / "rank": the 3 GHSL population features (xbd_damage.ghsl).
+    features "generic": every column starting with f_ (xbd_damage.hazard); NaN means "does not apply"
+    and is filled with the training mean after standardising. "generic_type" also adds the t_ columns.
+    """
     import pandas as pd
+
+    if features in ("generic", "generic_type"):
+        prefixes = ("f_", "t_") if features == "generic_type" else ("f_",)
+        cols = [c for c in pd.read_csv(path, nrows=0).columns if c.startswith(prefixes)]
+        ctx = pd.read_csv(path, usecols=["tile_id", "uid"] + cols)
+        keys = pd.DataFrame({"tile_id": data["tile_id"], "uid": data["uid"], "disaster": data["disaster"]})
+        m = keys.merge(ctx, on=["tile_id", "uid"], how="left")
+        if len(m) != len(keys):
+            raise ValueError("context file has duplicate buildings")
+        X = m[cols].to_numpy(dtype=np.float64)
+        miss = np.isnan(X).all(1).astype(np.float64)
+        if mask_disasters:
+            miss[np.isin(keys["disaster"], list(mask_disasters))] = 1
+        X[miss == 1] = 0.0
+        return np.column_stack([X, miss])
 
     cols = [f"{features}_pop_{k}" for k in ("cell", "3x3", "5x5")]
     ctx = pd.read_csv(path, usecols=["tile_id", "uid"] + cols + ["ghsl_missing"])
@@ -89,8 +109,13 @@ def context_matrix(data: dict, path: str, features: str = "log", mask_disasters=
 
 def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0.1, seed: int = 0,
                   exclude_train: list[str] | None = None, random_split: float | None = None,
-                  label_noise: float = 0.0, train_frac: float = 1.0, context: dict | None = None):
+                  label_noise: float = 0.0, train_frac: float = 1.0, context: dict | None = None,
+                  val_disasters: list[str] | None = None):
     """train / val / test datasets.
+
+    val_disasters : if set, validation = ALL buildings of these disasters, which are then left out of
+                    training (the usual val tiles of the other disasters go back to training). This
+                    picks checkpoints on a disaster the model has never seen, like the test setting.
 
     exclude_train : disasters dropped from train and val (they are not in test either, unless listed
                     in test_disasters). Used for the flood-exclusion experiment.
@@ -112,6 +137,10 @@ def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0
     else:
         masks = {s: split_mask(data["disaster"], data["tile_id"], s, test_disasters, val_frac, seed)
                  for s in ("train", "val", "test")}
+    if val_disasters and not random_split:
+        held = np.isin(data["disaster"], list(val_disasters)) & ~masks["test"]
+        masks["train"] = (masks["train"] | masks["val"]) & ~held
+        masks["val"] = held
     if exclude_train:
         keep = ~np.isin(data["disaster"], list(exclude_train))
         masks["train"] &= keep
@@ -131,8 +160,13 @@ def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0
     if context:
         C = context_matrix(data, context["path"], context.get("features", "log"), context.get("mask_disasters"))
         tr = masks["train"] & (C[:, -1] == 0)
-        mu, sd = C[tr, :-1].mean(0), C[tr, :-1].std(0) + 1e-6
-        C[:, :-1] = np.where(C[:, -1:] == 1, 0.0, (C[:, :-1] - mu) / sd)
+        # nan-aware so layers that only exist for some disasters work; NaN -> 0 = the training mean
+        mu = np.nan_to_num(np.nanmean(C[tr, :-1], 0))
+        sd = np.nan_to_num(np.nanstd(C[tr, :-1], 0)) + 1e-6
+        C[:, :-1] = np.nan_to_num(np.where(C[:, -1:] == 1, 0.0, (C[:, :-1] - mu) / sd))
+        # a column that never varies in training (e.g. "is a fire" when both fires are held out) carries
+        # nothing the model could learn, and would explode at test time, so it is switched off
+        C[:, :-1][:, sd < 1e-5] = 0.0
         for s in ("train", "val", "test"):
             out[s] = CropPairsCtx(out[s], C[masks[s]], context.get("dropout", 0.0) if s == "train" else 0.0)
         out["context_stats"] = {"mean": mu.tolist(), "std": sd.tolist(),

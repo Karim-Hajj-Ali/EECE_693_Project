@@ -274,3 +274,23 @@ lat 38.405 vs 38.469), so that disaster probably includes other fires as well. N
 
 Not verified (could not load): GHSL Data Package 2023 PDF (too large for our fetcher), CAL FIRE FRAP
 page (HTTP 403). Not stated by the provider: an exact issue date for GHS-POP R2015A.
+
+## 10. Data downloaded for the second modality (2026-11-13)
+
+All of it is in `data/ext/` (git-ignored, about 170 MB). Feature extraction is the next step (week 2).
+
+| layer | source | what we have | time rule |
+|---|---|---|---|
+| elevation | AWS Terrain Tiles ("skadi" format, SRTM-based, 1 arc-second), `s3.amazonaws.com/elevation-tiles-prod/skadi/` | 17 one-degree tiles covering every building in our crops (`data/ext/dem/*.hgt.gz`) | **passes.** The files on S3 are dated 29 April 2016, before all 10 disasters. Terrain also doesn't change on these time scales. |
+| hurricane track and wind | NOAA NCEI IBTrACS v04r01, North Atlantic CSV (57.6 MB) | 6-hourly position, max wind, radius of max wind and wind radii for matthew (94 points), harvey (141), florence (156), michael (74) | **caveat.** These are the final best tracks, which NHC revises after the season. Positions and intensities were also published in real time in the advisories, and usually differ only a little, but strictly speaking the final numbers were not available on the day. We will say this in the report and check that results don't change when we add small random errors to the track. |
+| fire perimeters | NIFC InterAgencyFirePerimeterHistory_All_Years_View (ArcGIS feature service, GeoJSON query by bounding box and year) | santa-rosa 2017: 12 perimeters incl. Tubbs and Nuns; socal 2018: 33 perimeters incl. the Woolsey fire area (`data/ext/fire/*.geojson`) | **caveat.** Final mapped perimeters (field `DATE_CUR` = mapping date). Rough perimeters exist during a fire, but the final ones come after containment. Also, a perimeter is close to "where it burned", so it is almost a label proxy for the fires. Still realistic (responders do get perimeters), but we have to show what it adds on top of the images and say this clearly. |
+
+Planned features per building (same late-fusion pipeline, missing flag + modality dropout so a
+hazard layer can be missing for disaster types it doesn't apply to):
+
+- elevation, local slope, elevation relative to the surrounding 1 km (low spots flood first), and
+  for coastal disasters the distance to the coast;
+- hurricanes: distance to the track at closest approach, max wind at that time, which side of the
+  track the building is on (the right side of a hurricane is usually worse), and whether the building
+  is inside the radius of maximum wind;
+- fires: signed distance to the nearest perimeter edge (negative inside).

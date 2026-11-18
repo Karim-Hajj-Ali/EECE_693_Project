@@ -470,7 +470,7 @@ buildings: FGSM and PGD-10 (L-inf, eps 0.5 to 8 /255, random start for PGD) and 
 tries to push every damaged building to "no-damage".
 
 "False alarm" below = share of truly undamaged buildings predicted as any damage class. "Missed damage"
-= share of truly damaged buildings predicted as no-damage. Results are for the seed-0 checkpoints
+= share of truly damaged buildings predicted as no-damage. Results are for the seed-0 checkpoints (Section 22 repeats everything over 3 seeds and corrects one claim)
 (the ones from the progress report). Files: `reports/results/robustness_{michael,fires}.{md,json}` and
 `reports/figures/robustness_{michael,fires}_{corruptions,error_types,adversarial,examples}.png`.
 
@@ -789,3 +789,211 @@ very different between the two groups (0.42 vs 0.20), so we can't say much.
 
 **Post image off-nadir (fires).** The post image is 21 deg off-nadir for santa-rosa and 33 deg for
 socal, and the score is 0.435 vs 0.352. But again, that is just santa-rosa vs socal.
+
+## 19. Test-time batch-norm adaptation (AdaBN)
+
+**Idea.** Every new disaster comes with its own image statistics: a different satellite pass,
+different light, different landscape and roof types. The batch-norm layers still hold the means and
+variances of the training disasters. AdaBN (Benson & Ecker, 2020, the idea we listed in the progress
+report) just re-estimates those means and variances on the new disaster's own images. No labels, no
+gradient steps, just one pass over the new images, so a responder could really do this on the day the
+post images come in. Code in `src/xbd_damage/tta.py`, applied to all 18 seed models.
+
+**Results (3 seeds, ensemble differences with tile-level bootstrap CIs).**
+
+| setting | model | before | after AdaBN | ensemble diff [95% CI] |
+|---|---|---|---|---|
+| michael | post_only | 0.362 ± 0.017 | 0.355 ± 0.017 | -0.006 [-0.021, +0.009] |
+| michael | early | 0.373 ± 0.015 | 0.343 ± 0.014 | -0.041 [-0.059, -0.026] |
+| michael | siamese | 0.359 ± 0.011 | 0.341 ± 0.014 | -0.025 [-0.038, -0.011] |
+| fires | post_only | 0.359 ± 0.023 | 0.339 ± 0.009 | -0.023 [-0.034, -0.013] |
+| fires | early | 0.371 ± 0.019 | 0.357 ± 0.010 | -0.012 [-0.024, -0.000] |
+| fires | siamese | 0.407 ± 0.006 | **0.417 ± 0.003** | **+0.010 [+0.005, +0.016]** |
+
+Only one of the six cases gets better: siamese on the fires, where all three seeds go up and the
+ensemble reaches 0.431, our best fires number so far. Everywhere else it hurts, and on michael it
+hurts a lot for early fusion.
+
+**Why we think it goes this way.** AdaBN assumes the new disaster differs from training mostly in
+low-level image statistics. On michael the damage mix itself is very different (lots of minor and
+major damage), so the re-estimated statistics also soak up the shift in content, not just in
+appearance, and the decision boundaries end up in the wrong place. Calibration also gets worse on
+michael for all three models (ensemble ECE goes up). The siamese model may be the one that survives
+it on the fires because it passes pre and post through the same branch, so a shift that hits both
+images partly cancels out.
+
+**What we take from it.** We would not recommend it as a fix, because a responder can't know in
+advance whether the new event behaves like the fires or like michael. We report it as a tested idea
+that helps in one narrow case. Tables in `reports/results/adabn_{michael,fires}.md`.
+
+## 20. A second context modality: terrain and the hazard footprint
+
+**Why.** The GHSL population layer (Section 17) did not help, and its link with damage was weak. So
+we tried context that is closer to the physics of each hazard. All of it is public and available
+before or right after the event, so it follows the same time rule as GHSL (nothing a responder would
+not have on day one).
+
+**Layers** (`src/xbd_damage/hazard.py`, output `data/context_hazard.csv`, 159,794 buildings):
+
+- **Terrain** from the SRTM elevation tiles (AWS terrain tiles, 1 arc-second): elevation, elevation
+  relative to the 1 km neighbourhood mean, and slope.
+- **Hurricanes**: the IBTrACS best track, interpolated every 10 minutes. The feature is the signed
+  distance from the building to the radius-of-maximum-wind swath (negative means inside).
+- **Wildfires**: the NIFC fire perimeters for Tubbs and Nuns (santa-rosa) and Woolsey and Hill
+  (socal). Signed distance to the perimeter edge, negative inside.
+- Disasters without a footprint (earthquake, tsunami, volcano, the inland flood) get "not
+  applicable", which the model sees as the training mean plus a flag.
+
+The features use one hazard-agnostic format (distance to the footprint, inside or not), so one model
+can use the hurricane and the fire layers together. An optional variant also adds hazard-type
+one-hots.
+
+**Does it carry signal?** Spearman correlation with the damage level:
+
+| disaster | rho (hazard distance) | rho (elevation) |
+|---|---|---|
+| santa-rosa-wildfire | -0.714 | +0.447 |
+| socal-fire | -0.481 | +0.179 |
+| hurricane-matthew | -0.355 | +0.122 |
+| hurricane-michael | -0.265 | +0.236 |
+| hurricane-florence | +0.353 | -0.504 |
+| hurricane-harvey | +0.128 | -0.059 |
+
+This is much stronger than anything GHSL had. Closer to the fire edge or the hurricane's core means
+more damage, which is what you would expect. The interesting part is that the sign flips for
+florence and harvey. Those were flood events more than wind events, and there damage depends on being
+low and near water rather than close to the storm centre (look at elevation for florence, -0.504). So
+the useful context depends on the hazard type, which is why we also try the one-hot variant.
+
+**Context alone is not enough.** A gradient-boosted tree on only these features gets 0.151 on
+michael and 0.219 on the fires, at or below always guessing "no damage". So the features can rank
+buildings inside a disaster but can't classify them on their own. Whether they add anything on top
+of the images is what the fusion runs check (`siamese_hz_*` and `siamese_hztype_*`, 3 seeds per
+setting, same late fusion and modality dropout as Section 17). Results go here when the runs finish.
+
+## 21. ImageNet pretraining vs training from scratch
+
+Same siamese model and settings, seed 0, only `--no-pretrained` changed:
+
+| setting | pretrained (val / test) | from scratch (val / test) |
+|---|---|---|
+| michael | 0.803 / 0.358 | 0.794 / **0.297** |
+| fires | 0.734 / 0.403 | 0.703 / **0.380** |
+
+On the validation tiles (seen disasters) the scratch model is almost as good. On the unseen disaster
+it drops by 0.06 on michael and 0.02 on the fires. So the ImageNet features are not mainly helping
+the model fit our data, they are helping it **transfer** to a disaster it has never seen. This also
+backs up using a pretrained backbone everywhere else. It is one seed only, so read the fires gap
+with some care (the seed spread for the pretrained model there is about 0.006).
+
+## 22. Robustness again, now over three seeds
+
+Section 15 used the seed-0 checkpoints only. We ran the same suite on seeds 1 and 2, so the tables in
+`reports/results/robustness_{michael,fires}.md` are now means over 3 seeds:
+
+| held out | model | clean macro-F1 | colour-matched | mean relative drop | worst corruption (drop) |
+|---|---|---|---|---|---|
+| michael | post_only | 0.362 ± 0.017 | 0.273 ± 0.005 | 27.3% | Gaussian noise (68.4%) |
+| michael | early | 0.373 ± 0.015 | 0.315 ± 0.015 | 22.1% | Gaussian noise (43.2%) |
+| michael | siamese | 0.359 ± 0.011 | 0.299 ± 0.009 | 21.6% | Gaussian noise (52.0%) |
+| fires | post_only | 0.359 ± 0.023 | 0.310 ± 0.020 | 15.5% | Gaussian noise (60.4%) |
+| fires | early | 0.371 ± 0.019 | 0.344 ± 0.035 | 16.5% | Gaussian noise (29.1%) |
+| fires | siamese | 0.408 ± 0.006 | 0.385 ± 0.010 | 18.1% | Gaussian noise (47.0%) |
+
+What holds up and what doesn't:
+
+- **Holds:** on michael the two models that see the pre image lose clearly less than post_only (about
+  22% vs 27%). On the fires post_only again has the smallest mean drop. Noise is still the worst
+  corruption for everyone.
+- **Doesn't hold:** in Section 15 we said siamese degrades the most gracefully under noise. With 3
+  seeds that is wrong, **early fusion** is the most noise-robust on both settings (43% vs 52% drop on
+  michael, 29% vs 47% on the fires). Overall, early and siamese are tied on michael (22.1% vs 21.6%).
+  Good example of why we did not want to trust one seed.
+- **Colour matching:** same story as before. It still cuts false alarms for the models that use the
+  pre image (early on michael 0.220 to 0.126, siamese on the fires 0.264 to 0.213) and still lowers
+  macro-F1 for all six models, because missed damage goes up.
+
+## 23. How much do noisy labels hurt? (label-noise curve, 3 seeds)
+
+xBD labels are known to be noisy, mostly between neighbouring levels (minor vs major is hard even for
+annotators). We moved 10, 20 or 40% of the training and validation labels one damage level up or down
+and trained the siamese model on michael, 3 seeds each. Test labels stay clean.
+
+| labels moved | test macro-F1 (3 seeds) | ensemble | ensemble diff vs clean [95% CI] | val macro-F1 | ECE (ens.) |
+|---|---|---|---|---|---|
+| 0% | 0.359 ± 0.011 | 0.365 | | about 0.80 | 0.178 |
+| 10% | 0.356 ± 0.038 | 0.363 | -0.002 [-0.014, +0.009] | 0.677 | 0.039 |
+| 20% | 0.367 ± 0.025 | 0.387 | +0.022 [+0.009, +0.036] | 0.599 | 0.068 |
+| 40% | 0.351 ± 0.019 | 0.370 | +0.005 [-0.013, +0.026] | 0.478 | 0.137 |
+
+This surprised us. Even with 40% of the labels wrong by one level, the score on the unseen disaster
+**does not go down**. The validation score falls a lot, but only because the validation labels are
+noisy too. Our reading:
+
+- The noise is only one level and goes both ways, so on average the model still learns where the
+  boundaries are.
+- On a new disaster the domain shift is the real bottleneck. A model that fits the seen disasters a
+  bit less tightly loses nothing there (and at 20% it even does slightly better).
+- Calibration gets **much** better (ECE 0.178 down to 0.039 at 10%). Noisy neighbouring labels work
+  like label smoothing, so the model stops being so overconfident, and michael was exactly where our
+  clean models were badly overconfident (Section 16).
+
+It is not completely free: accuracy drops at 40% (-0.045 [-0.057, -0.034]) and the seed spread at
+10% is large (± 0.038). But the practical message is useful: label quality between neighbouring levels
+is not what holds us back on new disasters. It also suggests label smoothing as a cheap thing to try,
+which we will screen with `--val-disasters`.
+
+## 24. Leaving the floods out of training
+
+Earlier we suspected the three flood events (harvey, florence, midwest-flooding) confuse the
+"major damage" class, since flood damage looks nothing like wind damage from above. So we trained
+without them (seed 0) and tested on michael again.
+
+| model | macro-F1 | diff [95% CI] | F1 no / minor / major / destroyed |
+|---|---|---|---|
+| post_only | 0.380 | | 0.736 / 0.297 / 0.143 / 0.341 |
+| post_only, no floods | 0.378 | -0.002 [-0.015, +0.012] | 0.766 / 0.273 / 0.174 / 0.299 |
+| siamese | 0.358 | | 0.770 / 0.212 / 0.130 / 0.320 |
+| siamese, no floods | 0.370 | +0.012 [-0.003, +0.027] | 0.772 / 0.188 / 0.193 / 0.328 |
+
+Weak support. Major-damage F1 does go up for both models (+0.03 and +0.06), which fits the idea that
+flood "major" labels teach the wrong look for wind damage. But minor damage gets worse, and the
+overall change is within the noise. So throwing away a third of the training disasters is not a net
+win. A better route is to tell the model which hazard it is looking at, which is what the hazard-type
+one-hots in Section 20 do.
+
+## 25. Random split vs held-out disaster (how optimistic is the usual setup?)
+
+Most xBD papers split tiles at random, so the test tiles come from disasters the model has trained on.
+We ran that setup with exactly the same code and settings (10% of tiles from all ten disasters as
+test, seed 0):
+
+| model | random split test macro-F1 | held-out michael | held-out fires (3-seed mean) |
+|---|---|---|---|
+| post_only | 0.750 | 0.380 | 0.359 |
+| siamese | 0.755 | 0.358 | 0.407 |
+
+The random split roughly **doubles** the score. So the numbers you usually see for xBD say much more
+about interpolating within known disasters than about what a responder would get on the next event,
+which is exactly why we test on held-out disasters. The second thing worth noticing: on the random
+split the pre image adds almost nothing (+0.005), while on the held-out fires it adds +0.05 (Section
+16). The benefit of the change-detection design only really shows when the model has to generalize.
+The test sets are different, so there is no paired CI here, but a gap this size does not need one.
+
+## 26. Learning curve: does more data from the same disasters help?
+
+Siamese on michael, seed 0, keeping a nested share of the training tiles (val and test unchanged):
+
+| training tiles | val macro-F1 (seen disasters) | test macro-F1 (michael) | train time |
+|---|---|---|---|
+| 10% | 0.744 | 0.344 | 8.7 min |
+| 25% | 0.749 | 0.338 | 16 min |
+| 50% | 0.789 | 0.362 | 25.7 min |
+| 100% | 0.803 | 0.358 | about 42 min |
+
+On the seen disasters more data keeps helping (0.74 to 0.80). On the unseen one the curve is flat:
+full data vs 10% is +0.014 [-0.002, +0.030], and 50% is already as good as 100%. So with the disasters
+we have, more of the same imagery does not close the cross-disaster gap. More **different**
+disasters probably would, which the leave-one-disaster-out runs will help show. On the efficiency side,
+training on 10% of the tiles takes a fifth of the time and costs only about 0.01 to 0.02 on the new
+disaster. One seed per point, and the seed spread at full data is about 0.011.

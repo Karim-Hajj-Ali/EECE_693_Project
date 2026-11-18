@@ -196,11 +196,13 @@ class WithContext(torch.nn.Module):
 
 
 def load_model(run: Path, device):
-    args = json.loads((run / "results.json").read_text())["args"]
+    res = json.loads((run / "results.json").read_text())
+    args = res["args"]
     if args.get("context"):
         from .fusion import ContextFusion
 
-        model = ContextFusion(args["model"], 4, pretrained=False, upsample=args.get("upsample"),
+        ctx_dim = len(res["context_stats"]["mean"]) + 1  # features + missing flag
+        model = ContextFusion(args["model"], ctx_dim, pretrained=False, upsample=args.get("upsample"),
                               backbone=args.get("backbone", "resnet18"))
     else:
         model = build_model(args["model"], pretrained=False, num_classes=4, upsample=args.get("upsample"),
@@ -217,7 +219,8 @@ def attach_context(model, run: Path, data: dict, device) -> WithContext:
     a, st = res["args"], res["context_stats"]
     C = context_matrix(data, a["context"], a.get("context_features", "log"), a.get("context_mask"))
     mu, sd = np.asarray(st["mean"]), np.asarray(st["std"])
-    C[:, :-1] = np.where(C[:, -1:] == 1, 0.0, (C[:, :-1] - mu) / sd)
+    C[:, :-1] = np.nan_to_num(np.where(C[:, -1:] == 1, 0.0, (C[:, :-1] - mu) / sd))
+    C[:, :-1][:, sd < 1e-5] = 0.0  # same rule as in make_datasets
     return WithContext(model, torch.from_numpy(C.astype(np.float32)).to(device)).eval()
 
 

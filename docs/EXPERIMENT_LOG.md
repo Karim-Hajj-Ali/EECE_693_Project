@@ -510,3 +510,60 @@ python -m xbd_damage.failure_analysis --index data\index.csv --group post_only=r
 ```
 
 Output `reports/results/failures_{michael,fires}.md`, TECHNICAL_NOTES Section 18.
+
+## R15: test-time batch-norm adaptation on the 18 seed models (no training)
+
+```powershell
+python -m xbd_damage.tta --runs "runs/post_only_michael_s?" "runs/early_michael_s?" "runs/siamese_michael_s?" `
+    "runs/post_only_fires_s?" "runs/early_fires_s?" "runs/siamese_fires_s?" --shards data/crops
+```
+
+Then `xbd_damage.aggregate` with `runs/<model>_<setting>_s?` against `runs/adabn/<model>_<setting>_s?`.
+Outputs `reports/results/adabn_{michael,fires}.md`. Only siamese on the fires improves
+(+0.010 [+0.005, +0.016]), the other five cases get worse. TECHNICAL_NOTES Section 19.
+
+## R16: terrain and hazard-footprint context layers (no training)
+
+```powershell
+python -m xbd_damage.hazard features   # data/context_hazard.csv
+python -m xbd_damage.hazard report     # reports/results/hazard_context.{md,json}
+```
+
+Data in `data/ext/` (not committed): 17 SRTM tiles, IBTrACS v04r01 North Atlantic, NIFC perimeters for
+the 2017 and 2018 California fires. Spearman rho of hazard distance with damage: -0.714 santa-rosa,
+-0.481 socal, -0.265 michael, +0.353 florence. Feature-only GBDT: 0.151 michael, 0.219 fires.
+TECHNICAL_NOTES Section 20. The fusion runs (`siamese_hz*`, queue `hazard`) were moved ahead of the
+LODO sweep on 2026-11-14.
+
+## R17: pretrained vs scratch (queue `seeds`)
+
+`siamese_{michael,fires}_scratch_s0`, same settings plus `--no-pretrained`. Test macro-F1 0.297
+(michael) and 0.380 (fires) against 0.358 and 0.403 pretrained, with nearly the same validation
+scores. TECHNICAL_NOTES Section 21.
+
+## R18: robustness suite on seeds 1 and 2 (no training)
+
+`python -m xbd_damage.robustness run` on the 12 remaining seed checkpoints, then `robustness report`
+with `runs/<model>_<setting>_s?` (same command as R12). `reports/results/robustness_{michael,fires}.md`
+now hold 3-seed means. Early fusion turns out to be the most noise-robust model, not siamese.
+TECHNICAL_NOTES Section 22.
+
+## R19 to R22: queue `extras`
+
+| run | what changes | test macro-F1 | val macro-F1 |
+|---|---|---|---|
+| siamese_michael_noise10_s0/1/2 | 10% of train/val labels moved one level | 0.314 / 0.387 / 0.367 | 0.697 / 0.650 / 0.684 |
+| siamese_michael_noise20_s0/1/2 | 20% | 0.339 / 0.387 / 0.375 | 0.612 / 0.582 / 0.604 |
+| siamese_michael_noise40_s0/1/2 | 40% | 0.331 / 0.354 / 0.368 | 0.482 / 0.470 / 0.482 |
+| post_only_michael_nofloods_s0 | `--exclude-train` the 3 flood events | 0.378 | 0.741 |
+| siamese_michael_nofloods_s0 | same | 0.370 | 0.737 |
+| post_only_randomsplit_s0 | `--random-split 0.1` | 0.750 | 0.770 |
+| siamese_randomsplit_s0 | same | 0.755 | 0.770 |
+| siamese_michael_frac10_s0 | `--train-frac 0.1` | 0.344 | 0.744 |
+| siamese_michael_frac25_s0 | `--train-frac 0.25` | 0.338 | 0.749 |
+| siamese_michael_frac50_s0 | `--train-frac 0.5` | 0.362 | 0.789 |
+
+Tables with bootstrap CIs: `reports/results/{label_noise_michael,nofloods_michael,learning_curve_michael}.md`
+(`xbd_damage.aggregate`). TECHNICAL_NOTES Sections 23 to 26. Note: noise10_s2 and noise40_s2 show
+400+ minutes in the queue log because the laptop was asleep during them, the real training time is
+normal.

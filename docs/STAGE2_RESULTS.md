@@ -36,30 +36,37 @@ at once. Run folders are in `runs\` and data in `data\`, both git-ignored as bef
 | fires | siamese | **0.407 ± 0.006** | **0.421** |
 | fires | siamese + population | 0.384 ± 0.020 | 0.401 |
 
-## Started but not finished (stopped on purpose, can be resumed)
+## Update, 14 Nov: finished since the first version of this page
 
-These are coded and tested but the GPU runs were stopped before they finished, so there are no
-numbers for them in the docs yet:
+Everything that was listed here as unfinished on 11 Nov is now done, except the backbones, and
+written up in TECHNICAL_NOTES:
 
-- siamese trained from scratch, no ImageNet weights (`siamese_{michael,fires}_scratch_s0`)
-- label noise: 10% and 20% are done (michael, seed 0: 0.314 and 0.339 vs 0.358 clean), 40% is not
-- training without the three flood disasters (the major-damage hypothesis from Section 11)
-- random tile split vs held-out disaster
-- learning curve with 10 / 25 / 50% of the training tiles
-- other backbones (MobileNetV3, EfficientNet-B0, ResNet-34, ResNet-50)
-- rank-population seeds 1 and 2, and robustness on seeds 1 and 2
+- test-time batch-norm adaptation on all 18 seed models (Section 19)
+- terrain and hazard-footprint context layers, a second modality (Section 20)
+- siamese trained from scratch vs ImageNet weights (Section 21)
+- robustness suite on all 3 seeds, which corrects one seed-0 claim (Section 22)
+- label noise 10 / 20 / 40%, 3 seeds each (Section 23)
+- training without the three flood disasters (Section 24)
+- random tile split vs held-out disaster (Section 25)
+- learning curve with 10 / 25 / 50% of the training tiles (Section 26)
 
-To resume, run each queue (finished runs are skipped, about 35 min per run on the 3060):
+## Still running or not started yet
+
+- hazard-context fusion runs: 5 of 12 done (`siamese_hz*`, queue `hazard`)
+- other backbones: MobileNetV3 done; EfficientNet-B0, ResNet-34 and ResNet-50 left
+- leave-one-disaster-out, post_only and siamese, 18 runs (queue `lodo`)
+- rank-population seeds 1 and 2 (low priority, GHSL is already a negative result)
+
+To resume (finished runs are skipped, about 35 to 45 min per run on the 3060). The `lodo` queue runs
+the hazard set first, and a second copy started with `-Reverse` shares the LODO runs with it:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set seeds
-powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set extras
-powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set multimodal
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set lodo
 powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set backbones
 ```
 
-The folders `runs\siamese_michael_noise40_s0` and `runs\siamese_michael_scratch_s0` are half-trained
-leftovers; the queue retrains them from the start.
+Half-trained folders left by a stop (for example `runs\siamese_hztype_fires_s1`) are retrained from
+the start, since a run only counts as done once its results.json exists.
 
 ## Where the new outputs are
 
