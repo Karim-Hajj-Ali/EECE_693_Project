@@ -1,7 +1,7 @@
 # Stage 2 results (after the progress report)
 
 This file is the short version of what we added after the progress report, with pointers to the
-long version. Details and all tables are in `TECHNICAL_NOTES.md` Sections 15 to 21, and every run
+long version. Details and all tables are in `TECHNICAL_NOTES.md` Sections 15 to 27, and every run
 with its command is in `EXPERIMENT_LOG.md` (R11 onwards).
 
 All of this was run on one laptop (RTX 3060 6 GB) with `scripts\run_queue.ps1`, usually two trainings
@@ -50,23 +50,37 @@ written up in TECHNICAL_NOTES:
 - random tile split vs held-out disaster (Section 25)
 - learning curve with 10 / 25 / 50% of the training tiles (Section 26)
 
-## Still running or not started yet
+## Update, 20 Nov: hazard context and backbones finished
 
-- hazard-context fusion runs: 5 of 12 done (`siamese_hz*`, queue `hazard`)
-- other backbones: MobileNetV3 done; EfficientNet-B0, ResNet-34 and ResNet-50 left
+- **The second modality works.** Terrain + hazard footprint context on top of siamese: michael
+  0.393 ± 0.021 vs 0.359 (ensembles +0.029 [+0.017, +0.039], every seed up), fires 0.417 ± 0.006 vs
+  0.407 (+0.009 [+0.003, +0.015]). Against the population context with the same architecture it's
+  +0.020 on michael and +0.029 on the fires. Switching feature groups off at test time shows the
+  hazard distance does most of the work on michael; on the fires terrain and hazard matter about
+  equally. The hazard-type one-hots hurt, so we keep the version without them. TECHNICAL_NOTES
+  Section 20.
+- **Backbones (one seed each, michael):** ResNet-50 0.392 (+0.034 [+0.020, +0.049] over ResNet-18),
+  ResNet-34 0.372, MobileNetV3 0.374, EfficientNet-B0 0.351. Validation can't tell them apart.
+- **Efficiency on the RTX 3060, now with energy:** ResNet-50 costs 2.2x the training time and 2.4x
+  the energy of ResNet-18 but still scores a 10k-building disaster in 16 s. MobileNetV3 has 8x fewer
+  FLOPs yet is slower on the GPU. Adding the context gets the same +0.03 as ResNet-50 for almost no
+  cost. TECHNICAL_NOTES Section 27, with a table of which model fits which deployment situation.
+
+## Not started yet
+
 - leave-one-disaster-out, post_only and siamese, 18 runs (queue `lodo`)
+- final model: ResNet-50 and/or the hazard context, chosen on a validation disaster (not on michael
+  or the fires), then 3 seeds
+- ResNet-50 seeds 1 and 2, so its gain is not a one-seed result
 - rank-population seeds 1 and 2 (low priority, GHSL is already a negative result)
 
-To resume (finished runs are skipped, about 35 to 45 min per run on the 3060). The `lodo` queue runs
-the hazard set first, and a second copy started with `-Reverse` shares the LODO runs with it:
+To run the LODO sweep (finished runs are skipped, about 35 to 45 min per run on the 3060). A second
+copy started with `-Reverse` shares the runs with the first:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set lodo
-powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set backbones
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set lodo -Reverse
 ```
-
-Half-trained folders left by a stop (for example `runs\siamese_hztype_fires_s1`) are retrained from
-the start, since a run only counts as done once its results.json exists.
 
 ## Where the new outputs are
 

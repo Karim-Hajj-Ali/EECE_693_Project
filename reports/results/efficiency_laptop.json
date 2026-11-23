@@ -1,0 +1,330 @@
+{
+  "env": {
+    "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+    "cpu": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+    "torch": "2.11.0+cu128",
+    "cpu_threads": 6,
+    "train_buildings": 68305,
+    "test_buildings": 10000,
+    "batch_size": 64,
+    "upsample": 128,
+    "workers": 0
+  },
+  "models": {
+    "post_only": {
+      "model": "post_only",
+      "backbone": "resnet18",
+      "test_macro_f1": 0.3795478984750703,
+      "params_millions": 11.178564,
+      "gflops_per_building": 1.184370688,
+      "checkpoint_mb": 42.71259593963623,
+      "train_epoch": {
+        "seconds": 60.570472199993674,
+        "steps": 1068,
+        "peak_alloc_mb": 436.0869140625,
+        "peak_reserved_mb": 548.0
+      },
+      "train_energy": {
+        "mean_watts": 54.84777202072539,
+        "seconds": 60.572623200016096,
+        "joules": 3322.2734279717843,
+        "samples": 193
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 3.635400003986433,
+        "p90_ms": 4.146490007406101,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 14.984700013883412,
+        "p90_ms": 15.107530012028292,
+        "n": 50
+      },
+      "batch_throughput_per_s": 4271.023106281983,
+      "inference_peak_alloc_mb": 212.53857421875,
+      "test_set_seconds": 5.907037600001786,
+      "test_energy": {
+        "mean_watts": 50.456315789473685,
+        "seconds": 5.9054277000250295,
+        "joules": 297.96612490436814,
+        "samples": 19
+      },
+      "joules_per_1000_buildings": 29.796612490436814,
+      "latency_cpu_batch1": {
+        "median_ms": 7.923550030682236,
+        "p90_ms": 8.727889956207946,
+        "n": 50
+      }
+    },
+    "early": {
+      "model": "early",
+      "backbone": "resnet18",
+      "test_macro_f1": 0.36152999970683913,
+      "params_millions": 11.187972,
+      "gflops_per_building": 1.261441024,
+      "checkpoint_mb": 42.74848461151123,
+      "train_epoch": {
+        "seconds": 62.51788210001541,
+        "steps": 1068,
+        "peak_alloc_mb": 458.66748046875,
+        "peak_reserved_mb": 536.0
+      },
+      "train_energy": {
+        "mean_watts": 58.29914572864321,
+        "seconds": 62.519632900017314,
+        "joules": 3644.841189339386,
+        "samples": 199
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 3.71665001148358,
+        "p90_ms": 4.104089981410652,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 22.916249989066273,
+        "p90_ms": 22.96722002211027,
+        "n": 50
+      },
+      "batch_throughput_per_s": 2792.7780518424906,
+      "inference_peak_alloc_mb": 225.07421875,
+      "test_set_seconds": 7.146240000030957,
+      "test_energy": {
+        "mean_watts": 51.798695652173926,
+        "seconds": 7.144706299994141,
+        "joules": 370.0864671575662,
+        "samples": 23
+      },
+      "joules_per_1000_buildings": 37.00864671575662,
+      "latency_cpu_batch1": {
+        "median_ms": 8.47040000371635,
+        "p90_ms": 9.89365999121219,
+        "n": 50
+      }
+    },
+    "siamese_resnet18": {
+      "model": "siamese",
+      "backbone": "resnet18",
+      "test_macro_f1": 0.3578547730185542,
+      "params_millions": 11.571012,
+      "gflops_per_building": 2.369521664,
+      "checkpoint_mb": 44.210267066955566,
+      "train_epoch": {
+        "seconds": 85.8553460999974,
+        "steps": 1068,
+        "peak_alloc_mb": 695.03369140625,
+        "peak_reserved_mb": 908.0
+      },
+      "train_energy": {
+        "mean_watts": 64.46745387453875,
+        "seconds": 85.8568995000096,
+        "joules": 5534.975708327778,
+        "samples": 271
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 3.8325499917846173,
+        "p90_ms": 4.4125399785116315,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 28.095349989598617,
+        "p90_ms": 28.40287999715656,
+        "n": 50
+      },
+      "batch_throughput_per_s": 2277.9570293195816,
+      "inference_peak_alloc_mb": 354.03564453125,
+      "test_set_seconds": 7.8531115999794565,
+      "test_energy": {
+        "mean_watts": 60.758399999999995,
+        "seconds": 7.851592500053812,
+        "joules": 477.0501977552695,
+        "samples": 25
+      },
+      "joules_per_1000_buildings": 47.70501977552695,
+      "latency_cpu_batch1": {
+        "median_ms": 15.247150004142895,
+        "p90_ms": 18.788170011248443,
+        "n": 50
+      }
+    },
+    "siamese_resnet34": {
+      "model": "siamese",
+      "backbone": "resnet34",
+      "test_macro_f1": 0.37237750527183067,
+      "params_millions": 21.679172,
+      "gflops_per_building": 4.785440768,
+      "checkpoint_mb": 82.82363986968994,
+      "train_epoch": {
+        "seconds": 128.09858240000904,
+        "steps": 1068,
+        "peak_alloc_mb": 1039.67236328125,
+        "peak_reserved_mb": 1222.0
+      },
+      "train_energy": {
+        "mean_watts": 68.8916049382716,
+        "seconds": 128.10048269998515,
+        "joules": 8825.047846569272,
+        "samples": 405
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 6.507050013169646,
+        "p90_ms": 7.050540013005957,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 49.482449976494536,
+        "p90_ms": 50.02966999891214,
+        "n": 50
+      },
+      "batch_throughput_per_s": 1293.3878583296034,
+      "inference_peak_alloc_mb": 393.00830078125,
+      "test_set_seconds": 11.149906000006013,
+      "test_energy": {
+        "mean_watts": 65.00638888888889,
+        "seconds": 11.148416100011673,
+        "joules": 724.7182724925088,
+        "samples": 36
+      },
+      "joules_per_1000_buildings": 72.4718272492509,
+      "latency_cpu_batch1": {
+        "median_ms": 27.653200027998537,
+        "p90_ms": 36.59545995760709,
+        "n": 50
+      }
+    },
+    "siamese_resnet50": {
+      "model": "siamese",
+      "backbone": "resnet50",
+      "test_macro_f1": 0.3923343952892271,
+      "params_millions": 25.08218,
+      "gflops_per_building": 5.341448192,
+      "checkpoint_mb": 95.96939373016357,
+      "train_epoch": {
+        "seconds": 185.07783540000673,
+        "steps": 1068,
+        "peak_alloc_mb": 2139.57568359375,
+        "peak_reserved_mb": 2356.0
+      },
+      "train_energy": {
+        "mean_watts": 71.40481099656358,
+        "seconds": 185.08027310000034,
+        "joules": 13215.621919897896,
+        "samples": 582
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 8.94675002200529,
+        "p90_ms": 9.55766000552103,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 83.8363999791909,
+        "p90_ms": 84.81776998960413,
+        "n": 50
+      },
+      "batch_throughput_per_s": 763.3915580330918,
+      "inference_peak_alloc_mb": 566.8857421875,
+      "test_set_seconds": 16.446188100031577,
+      "test_energy": {
+        "mean_watts": 69.89584905660375,
+        "seconds": 16.44463610003004,
+        "joules": 1149.4118026384765,
+        "samples": 53
+      },
+      "joules_per_1000_buildings": 114.94118026384766,
+      "latency_cpu_batch1": {
+        "median_ms": 32.705250050639734,
+        "p90_ms": 34.3616800266318,
+        "n": 50
+      }
+    },
+    "siamese_mobilenet_v3": {
+      "model": "siamese",
+      "backbone": "mobilenet_v3_large",
+      "test_macro_f1": 0.3736343929726672,
+      "params_millions": 3.710516,
+      "gflops_per_building": 0.285152768,
+      "checkpoint_mb": 14.340962409973145,
+      "train_epoch": {
+        "seconds": 106.45665720000397,
+        "steps": 1068,
+        "peak_alloc_mb": 996.99853515625,
+        "peak_reserved_mb": 1196.0
+      },
+      "train_energy": {
+        "mean_watts": 57.14675595238094,
+        "seconds": 106.45955130003858,
+        "joules": 6083.817996943284,
+        "samples": 336
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 9.05935003538616,
+        "p90_ms": 10.121289978269488,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 24.683099996764213,
+        "p90_ms": 25.23633004166186,
+        "n": 50
+      },
+      "batch_throughput_per_s": 2592.8671847697397,
+      "inference_peak_alloc_mb": 355.6689453125,
+      "test_set_seconds": 7.3899940000264905,
+      "test_energy": {
+        "mean_watts": 58.90875,
+        "seconds": 7.388515200000256,
+        "joules": 435.2481947880151,
+        "samples": 24
+      },
+      "joules_per_1000_buildings": 43.52481947880151,
+      "latency_cpu_batch1": {
+        "median_ms": 14.131699979770929,
+        "p90_ms": 15.29954998404719,
+        "n": 50
+      }
+    },
+    "siamese_efficientnet_b0": {
+      "model": "siamese",
+      "backbone": "efficientnet_b0",
+      "test_macro_f1": 0.35053102822188076,
+      "params_millions": 4.991872,
+      "gflops_per_building": 0.5059072,
+      "checkpoint_mb": 19.311976432800293,
+      "train_epoch": {
+        "seconds": 143.08923149999464,
+        "steps": 1068,
+        "peak_alloc_mb": 1912.5126953125,
+        "peak_reserved_mb": 2092.0
+      },
+      "train_energy": {
+        "mean_watts": 63.8858940397351,
+        "seconds": 143.0930866000126,
+        "joules": 9141.629768347044,
+        "samples": 453
+      },
+      "latency_gpu_batch1": {
+        "median_ms": 12.289050035178661,
+        "p90_ms": 13.518579985247923,
+        "n": 200
+      },
+      "batch_ms_gpu": {
+        "median_ms": 41.18869997910224,
+        "p90_ms": 41.71836000750773,
+        "n": 50
+      },
+      "batch_throughput_per_s": 1553.8242292782109,
+      "inference_peak_alloc_mb": 489.529296875,
+      "test_set_seconds": 9.883356300008018,
+      "test_energy": {
+        "mean_watts": 65.27125000000001,
+        "seconds": 9.881760499964003,
+        "joules": 644.9948600332755,
+        "samples": 32
+      },
+      "joules_per_1000_buildings": 64.49948600332755,
+      "latency_cpu_batch1": {
+        "median_ms": 20.63410001574084,
+        "p90_ms": 22.86148999701254,
+        "n": 50
+      }
+    }
+  }
+}

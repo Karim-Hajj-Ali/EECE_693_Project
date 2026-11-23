@@ -567,3 +567,53 @@ Tables with bootstrap CIs: `reports/results/{label_noise_michael,nofloods_michae
 (`xbd_damage.aggregate`). TECHNICAL_NOTES Sections 23 to 26. Note: noise10_s2 and noise40_s2 show
 400+ minutes in the queue log because the laptop was asleep during them, the real training time is
 normal.
+
+## R23: hazard and terrain context fusion (queue `hazard`, finished 2026-11-20)
+
+`siamese_hz_{michael,fires}_s{0,1,2}`: siamese + `--context data/context_hazard.csv --context-features generic
+--context-dropout 0.3`. `siamese_hztype_*` is the same with `--context-features generic_type` (adds the
+hazard-type one-hots). About 30 to 35 min per run with two trainings sharing the GPU.
+
+| run | test macro-F1 s0 / s1 / s2 | val macro-F1 s0 / s1 / s2 |
+|---|---|---|
+| siamese_hz_michael | 0.370 / 0.410 / 0.399 | 0.808 / 0.758 / 0.791 |
+| siamese_hztype_michael | 0.396 / 0.357 / 0.393 | 0.811 / 0.756 / 0.791 |
+| siamese_hz_fires | 0.419 / 0.410 / 0.422 | 0.733 / 0.704 / 0.745 |
+| siamese_hztype_fires | 0.403 / 0.390 / 0.395 | 0.728 / 0.687 / 0.743 |
+
+Aggregated against plain siamese with
+`python -m xbd_damage.aggregate --name hazard_<k> --group siamese=runs/siamese_<k>_s? siamese_hz=runs/siamese_hz_<k>_s? siamese_hztype=runs/siamese_hztype_<k>_s? --pairs siamese:siamese_hz siamese:siamese_hztype siamese_hz:siamese_hztype --out reports/results/hazard_fusion_<k>`.
+Per-feature check with `python -m xbd_damage.fusion check --runs "runs/siamese_hz*" --force`
+(writes `context_check.json` in each run). Hazard against population (same head and dropout):
+`--group population=runs/siamese_ctx_<k>_s? hazard=runs/siamese_hz_<k>_s? --pairs population:hazard
+--out reports/results/hazard_vs_population_<k>`. TECHNICAL_NOTES Section 20.
+
+## R24: other backbones and the RTX 3060 efficiency benchmark (queue `backbones`, finished 2026-11-20)
+
+`siamese_{mobilenet_v3_large,efficientnet_b0,resnet34,resnet50}_michael_s0`: siamese with `--backbone <name>`,
+michael held out, seed 0.
+
+| run | test macro-F1 | val macro-F1 | queue time |
+|---|---|---|---|
+| siamese_mobilenet_v3_large_michael_s0 | 0.374 | 0.788 | (earlier session) |
+| siamese_efficientnet_b0_michael_s0 | 0.351 | 0.810 | 49.9 min |
+| siamese_resnet34_michael_s0 | 0.372 | 0.814 | 48 min |
+| siamese_resnet50_michael_s0 | 0.392 | 0.806 | 68.5 min |
+
+Queue times are with a second training sharing the GPU. Bootstrap against siamese ResNet-18 seed 0:
+`python -m xbd_damage.aggregate --name backbones_michael --group resnet18=runs/siamese_michael_s0
+resnet34=... resnet50=... mobilenet_v3=... efficientnet_b0=... --pairs resnet18:<each> --out
+reports/results/backbones_michael`.
+
+Efficiency, GPU idle, mains power, one process:
+
+```powershell
+python -m xbd_damage.efficiency --shards data/crops --test-disasters hurricane-michael --runs `
+  post_only=runs/post_only_michael_s0 early=runs/early_michael_s0 siamese_resnet18=runs/siamese_michael_s0 `
+  siamese_resnet34=runs/siamese_resnet34_michael_s0 siamese_resnet50=runs/siamese_resnet50_michael_s0 `
+  siamese_mobilenet_v3=runs/siamese_mobilenet_v3_large_michael_s0 siamese_efficientnet_b0=runs/siamese_efficientnet_b0_michael_s0 `
+  --out reports/results/efficiency_laptop
+```
+
+`efficiency.py` now also records GPU energy (nvidia-smi power sampled every 0.25 s) and the run's test
+macro-F1. TECHNICAL_NOTES Section 27.

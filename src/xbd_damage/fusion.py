@@ -48,10 +48,14 @@ class ContextFusion(nn.Module):
 
 # ----------------------------------------------------------------------------------------- run D
 @torch.no_grad()
-def _predict(model, ds, device, ctx_mode: str, bs: int = 256, seed: int = 0) -> np.ndarray:
-    """ctx_mode: 'normal', 'missing' (features zeroed, flag set) or 'shuffled' (another building's context)."""
+def _predict(model, ds, device, ctx_mode: str, bs: int = 256, seed: int = 0, cols=None) -> np.ndarray:
+    """ctx_mode: 'normal', 'missing' (features zeroed, flag set), 'shuffled' (another building's context)
+    or 'without_<group>' (only the columns in `cols` set to 0, which is the training mean after
+    standardising, so the model sees an average value for that group and the real value for the rest)."""
     ctx_all = ds.ctx.clone()
-    if ctx_mode == "missing":
+    if ctx_mode.startswith("without_"):
+        ctx_all[:, cols] = 0.0
+    elif ctx_mode == "missing":
         ctx_all[:, :-1] = 0.0
         ctx_all[:, -1] = 1.0
     elif ctx_mode == "shuffled":
@@ -87,19 +91,32 @@ def cmd_check(args) -> None:
         model.to(device).eval()
         y = ds.y
         res = {"run": str(run)}
-        for mode in ("normal", "missing", "shuffled"):
-            pred = _predict(model, ds, device, mode)
+        modes = {"normal": None, "missing": None, "shuffled": None}
+        if a["context_features"] in ("generic", "generic_type"):
+            # one feature group at a time, to see what each part of the context layer adds
+            import pandas as pd
+
+            prefixes = ("f_", "t_") if a["context_features"] == "generic_type" else ("f_",)
+            cols = [c for c in pd.read_csv(a["context"], nrows=0).columns if c.startswith(prefixes)]
+            groups = {"terrain": ("f_elev", "f_slope"), "hazard": ("f_hz",), "type": ("t_",)}
+            for g, pre_ in groups.items():
+                idx = [i for i, c in enumerate(cols) if c.startswith(pre_)]
+                if idx:
+                    modes[f"without_{g}"] = idx
+        for mode, cols_ in modes.items():
+            pred = _predict(model, ds, device, mode, cols=cols_)
             s = summarize(y, pred)
             res[mode] = {"macro_f1": s["macro_f1"], "accuracy": s["accuracy"], "damage_f1": s["damage_f1"],
                          "f1": [s["per_class"][c]["f1"] for c in s["per_class"]], "pred": pred.tolist()}
         base = np.array(res["normal"]["pred"])
-        for mode in ("missing", "shuffled"):
-            res[mode]["changed_predictions"] = float((np.array(res[mode]["pred"]) != base).mean())
-        for mode in ("normal", "missing", "shuffled"):
+        for mode in modes:
+            if mode != "normal":
+                res[mode]["changed_predictions"] = float((np.array(res[mode]["pred"]) != base).mean())
+        for mode in modes:
             res[mode].pop("pred")
         save_json(res, out)
-        print(run.name, {m: round(res[m]["macro_f1"], 4) for m in ("normal", "missing", "shuffled")},
-              "changed:", {m: round(res[m]["changed_predictions"], 3) for m in ("missing", "shuffled")})
+        print(run.name, {m: round(res[m]["macro_f1"], 4) for m in modes},
+              "changed:", {m: round(res[m]["changed_predictions"], 3) for m in modes if m != "normal"})
 
 
 def main() -> None:

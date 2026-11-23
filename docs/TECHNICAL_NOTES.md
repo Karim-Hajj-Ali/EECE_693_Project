@@ -869,7 +869,82 @@ the useful context depends on the hazard type, which is why we also try the one-
 michael and 0.219 on the fires, at or below always guessing "no damage". So the features can rank
 buildings inside a disaster but can't classify them on their own. Whether they add anything on top
 of the images is what the fusion runs check (`siamese_hz_*` and `siamese_hztype_*`, 3 seeds per
-setting, same late fusion and modality dropout as Section 17). Results go here when the runs finish.
+setting, same late fusion and modality dropout as Section 17).
+
+**Fusion results** (3 seeds each, `reports/results/hazard_fusion_{michael,fires}.md`, run log R23):
+
+| held out | model | test macro-F1 (3 seeds) | ensemble | damage-F1 | accuracy | ECE (ens.) |
+|---|---|---|---|---|---|---|
+| michael | siamese (images only) | 0.359 ± 0.011 | 0.365 | 0.219 | 0.610 | 0.178 |
+| michael | + population (Section 17) | 0.370 ± 0.009 | 0.374 | | | |
+| michael | + terrain and hazard | **0.393 ± 0.021** | 0.394 | 0.303 | 0.589 | 0.177 |
+| michael | + terrain, hazard and type one-hots | 0.382 ± 0.021 | **0.401** | 0.303 | 0.539 | 0.107 |
+| fires | siamese (images only) | 0.407 ± 0.006 | 0.421 | 0.048 | 0.716 | 0.032 |
+| fires | + population (Section 17) | 0.384 ± 0.020 | 0.401 | | | |
+| fires | + terrain and hazard | **0.417 ± 0.006** | **0.430** | 0.055 | 0.768 | 0.094 |
+| fires | + terrain, hazard and type one-hots | 0.396 ± 0.006 | 0.412 | 0.045 | 0.698 | 0.055 |
+
+Paired tile bootstrap on the seed ensembles, fused minus images only:
+
+| held out | context | macro-F1 [95% CI] | damage-F1 [95% CI] | accuracy [95% CI] | per seed |
+|---|---|---|---|---|---|
+| michael | terrain + hazard | +0.029 [+0.017, +0.039] | +0.069 [+0.043, +0.097] | -0.023 [-0.032, -0.014] | +0.012, +0.061, +0.027 |
+| michael | + type one-hots | +0.035 [+0.023, +0.048] | +0.092 [+0.067, +0.119] | -0.061 [-0.075, -0.046] | +0.038, +0.009, +0.022 |
+| fires | terrain + hazard | +0.009 [+0.003, +0.015] | +0.009 [-0.007, +0.022] | +0.045 [+0.034, +0.055] | +0.016, -0.005, +0.018 |
+| fires | + type one-hots | -0.009 [-0.015, -0.003] | +0.001 [-0.011, +0.013] | -0.020 [-0.031, -0.009] | -0.001, -0.024, -0.009 |
+
+So this time the second modality actually works. On michael it's the biggest gain we got from
+anything in the project: +0.034 on the seed mean, every seed goes up, and the CI is well above 0.
+It also beats our best images-only model there (early fusion, 0.373 ± 0.015). The gain sits exactly
+where the image models were weakest: minor damage F1 goes from 0.234 to 0.302 and major damage from
+0.111 to 0.181, while no-damage F1 drops a bit (0.766 to 0.743) and accuracy loses 2 points. In plain
+words, knowing that a building sits inside the storm core makes the model more willing to call damage
+that it can only half see in a 64 px crop. On the fires the gain is small (+0.009) but still above 0,
+and accuracy goes up 4.5 points. The cost there is calibration: ECE goes from 0.032 to 0.094.
+
+The hazard-type one-hots are not worth it. They hurt on the fires and on michael they give a higher
+ensemble score but a lower seed mean and 6 points less accuracy. The check below shows why.
+
+**Is the model really using the context, and which part?** Same idea as run D in Section 17, but now
+we also switch off one feature group at a time by setting it to its training mean (`fusion check`,
+`context_check.json` in each run). Mean over the 3 seeds, change in test macro-F1 and share of
+predictions that change:
+
+| model | all context missing | shuffled between buildings | without terrain | without hazard distance | without type one-hots |
+|---|---|---|---|---|---|
+| michael, terrain + hazard | -0.011 (9.0%) | -0.011 (6.0%) | -0.002 (1.5%) | -0.011 (8.2%) | |
+| michael, + type | -0.002 (20.6%) | -0.004 (3.6%) | +0.001 (1.5%) | -0.003 (4.9%) | +0.010 (13.6%) |
+| fires, terrain + hazard | -0.008 (6.0%) | -0.007 (7.1%) | -0.005 (4.7%) | -0.003 (5.3%) | |
+| fires, + type | -0.011 (6.1%) | -0.008 (7.3%) | -0.006 (4.3%) | -0.003 (5.1%) | -0.002 (1.5%) |
+
+For GHSL, taking the population away changed only 1 to 4% of predictions. Here it's 6 to 9%, so the
+model does lean on the context. On michael almost all of it is the hazard distance: removing it costs
+as much as removing everything, while terrain changes only 1.5% of predictions. On the fires both
+groups matter about equally, which fits the correlation table (elevation has rho +0.447 at
+santa-rosa). The type one-hots explain the michael result above: switching them off at test time
+*raises* macro-F1 by 0.010 and changes 14% of the predictions. In training, "hurricane" covers
+florence and harvey too, and those behaved like floods with the opposite sign. So the one-hot says
+"hurricane" without saying which kind, and the model learns a mixed rule that doesn't fit michael.
+The generic version without types is the one we keep.
+
+**Where the rest of the gain comes from.** Taking the context away at test time costs only about
+0.011 on michael, but the fused model is 0.034 above the images-only one. So only about a third of
+the gain is the context being read at test time. The rest comes from training with it. Two possible
+reasons: (1) the extra head and the modality dropout regularise the network by themselves, or (2)
+having the hazard information during training lets the image branch learn cleaner features, because
+it no longer has to explain damage it can't see from the pixels. The population model is a control
+for (1), since it has the same head and dropout but a context with almost no signal. It got
+0.370 ± 0.009 on michael, so roughly 0.011 of the gain is the architecture. Hazard against
+population, same architecture, paired bootstrap on the ensembles: +0.020 [+0.008, +0.031] on michael
+and +0.029 [+0.022, +0.035] on the fires, every seed positive in both
+(`reports/results/hazard_vs_population_{michael,fires}.md`). On the fires the population model was
+below the plain siamese, so there the architecture alone does not explain anything. Also, the hazard model with the
+whole context removed still scores 0.382 on michael, above the population model *with* its context,
+which points to (2), but we did not test it directly.
+
+**Caveat on timing.** We used the IBTrACS best track and the final NIFC perimeters. Both are cleaned
+up after the event. A responder on day one would have the operational track advisories and the first
+mapped perimeter, which are less precise, so the context gains here are best read as an upper bound.
 
 ## 21. ImageNet pretraining vs training from scratch
 
@@ -997,3 +1072,76 @@ we have, more of the same imagery does not close the cross-disaster gap. More **
 disasters probably would, which the leave-one-disaster-out runs will help show. On the efficiency side,
 training on 10% of the tiles takes a fifth of the time and costs only about 0.01 to 0.02 on the new
 disaster. One seed per point, and the seed spread at full data is about 0.011.
+
+## 27. Other backbones, and efficiency with energy on the RTX 3060
+
+**Setup.** Siamese with four other ImageNet backbones (ResNet-34, ResNet-50, MobileNetV3-Large,
+EfficientNet-B0), michael held out, seed 0, everything else as before (run log R24). Then all seven
+architectures went through `xbd_damage.efficiency` in one process on this laptop: RTX 3060 Laptop
+6 GB, on mains power, nothing else on the GPU (idle board power 12.8 W before starting). Same settings
+as Section 14 (batch 64, 128 px input, mixed precision for training, fp32 for inference). New this
+time: `nvidia-smi` samples the board power every 0.25 s during the training epoch and the test pass,
+so we get energy as mean watts times seconds. That's the whole board including its idle draw, so the
+differences between models are what matter. Section 14 was measured on the other laptop (RTX 3050
+Ti), so don't mix numbers between the two tables. This was one pass, not two like Section 14.
+Output: `reports/results/efficiency_laptop.{md,json}`, CIs in `reports/results/backbones_michael.md`.
+
+| siamese backbone (or model) | test macro-F1 | vs siamese ResNet-18 [95% CI] | params (M) | GFLOPs / building | checkpoint (MB) | train s / epoch | train kJ / epoch | peak GPU MB, train | GPU ms, batch 1 | CPU ms, batch 1 | 10k test buildings (s) | J / 1000 buildings |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| post_only ResNet-18 | 0.380 | | 11.18 | 1.18 | 42.7 | 60.6 | 3.3 | 436 | 3.6 | 7.9 | 5.9 | 30 |
+| early ResNet-18 | 0.362 | | 11.19 | 1.26 | 42.7 | 62.5 | 3.6 | 459 | 3.7 | 8.5 | 7.1 | 37 |
+| ResNet-18 | 0.358 | | 11.57 | 2.37 | 44.2 | 85.9 | 5.5 | 695 | 3.8 | 15.2 | 7.9 | 48 |
+| ResNet-34 | 0.372 | +0.015 [+0.002, +0.027] | 21.68 | 4.79 | 82.8 | 128.1 | 8.8 | 1040 | 6.5 | 27.7 | 11.1 | 72 |
+| ResNet-50 | **0.392** | **+0.034 [+0.020, +0.049]** | 25.08 | 5.34 | 96.0 | 185.1 | 13.2 | 2140 | 9.0 | 32.7 | 16.4 | 115 |
+| MobileNetV3-Large | 0.374 | +0.016 [+0.003, +0.028] | 3.71 | 0.29 | 14.3 | 106.5 | 6.1 | 997 | 9.1 | 14.1 | 7.4 | 44 |
+| EfficientNet-B0 | 0.351 | -0.007 [-0.019, +0.005] | 4.99 | 0.51 | 19.3 | 143.1 | 9.1 | 1913 | 12.3 | 20.6 | 9.9 | 64 |
+
+The test macro-F1 is the seed-0 run of each model (the 3-seed means for the first three are in
+Section 16). The CIs are a tile bootstrap, so they cover which test tiles we happened to get, not the
+seed. With a seed spread of about 0.011 for ResNet-18, only the ResNet-50 gap is big enough to take
+seriously from one seed.
+
+**What we take from it:**
+
+- **A bigger backbone helps on the unseen disaster.** ResNet-50 gets 0.392, +0.034 over ResNet-18,
+  with damage-F1 +0.056 [+0.032, +0.079] and no loss in accuracy. The gain is again in minor (0.212
+  to 0.283) and major damage (0.130 to 0.170). The validation score does not see this at all: all
+  five backbones sit between 0.79 and 0.81 on the seen disasters, and ResNet-34 even has the best one.
+  So the in-distribution split could not have picked ResNet-50, which is the same lesson as Section 25.
+  One seed only, so it needs 2 more before it goes in the report as a firm result.
+- **What ResNet-50 costs.** 2.2x the training time per epoch, 2.4x the training energy, 3x the peak
+  training memory (2.1 GB, still fits a 4 GB card), 2.4x the energy per building and 2.2x the CPU
+  latency. In absolute terms that's still 16 s for a whole 10,000-building disaster on a laptop GPU
+  and 115 J (0.03 Wh) per 1,000 buildings. A full 10-epoch training run is about 130 kJ, roughly
+  0.04 kWh at the board, against 0.015 kWh for ResNet-18.
+- **FLOPs are not speed.** MobileNetV3 has 8x fewer FLOPs and 3x fewer parameters than ResNet-18, but
+  on this GPU it trains 24% slower, needs 43% more training memory, and has over twice the batch-1
+  latency. On the CPU it's only 7% faster. Depthwise convolutions and lots of small layers don't keep
+  a GPU busy, and at 128 px the memory goes to activations, not weights. EfficientNet-B0 is worse on
+  every measured cost except size and is also the least accurate. Where MobileNetV3 does win is the
+  file: 14 MB instead of 44 MB, which counts if the model has to be sent over a weak connection into
+  a disaster area. Its macro-F1 is slightly higher than ResNet-18, but damage-F1 is lower because it
+  almost gives up on major damage (F1 0.087).
+- **The fusion design costs about what Section 14 said.** Siamese runs the encoder twice, so it has 2x
+  the FLOPs of post_only, 1.4x the training time (1.5x on the 3050 Ti) and 1.6x the energy per
+  building. Early fusion costs almost the same as post_only. The 3060 is about 1.5x faster than the
+  3050 Ti for training (86 vs 130 s per siamese epoch).
+- **The cheapest way to get +0.03 is the context, not a bigger network.** Adding the terrain and
+  hazard context to siamese ResNet-18 (Section 20) gives 0.393 ± 0.021 over 3 seeds, about the same as
+  ResNet-50, and the context MLP adds almost nothing to the cost. Doing both is the obvious candidate
+  for the final model.
+
+**Which model under which constraint** (all numbers above, michael held out):
+
+| deployment situation | what limits it | pick | why |
+|---|---|---|---|
+| laptop or cloud GPU, whole disaster at once | nothing really, 10k buildings take 6 to 16 s | siamese ResNet-50, plus context if the combination holds up | most accurate, cost doesn't matter here |
+| CPU only, no GPU at the field office | latency, 8 to 33 ms per building | siamese ResNet-18 + context | 10k buildings in about 2.5 min one at a time on the laptop CPU; ResNet-50 needs about 5.5 min, still fine |
+| model must be downloaded over a bad link | file size | MobileNetV3 siamese (14 MB) | 3x smaller than ResNet-18 at similar macro-F1, but weak on major damage |
+| small GPU (4 GB) for retraining on a new disaster | training memory | anything here | the largest (ResNet-50) peaks at 2.4 GB reserved |
+| cheapest possible | energy, CPU time | post_only ResNet-18 | half the cost of siamese, fine on michael, but -0.05 on the fires (Section 16) |
+
+In short, for this task the compute is small next to the cost of getting the imagery in the first
+place. What actually decides the choice is accuracy and robustness on a new disaster, plus file size
+if the model has to be shipped. On data size against gain, see the learning curve (Section 26):
+going from 10% to 100% of the training tiles adds only about 0.014 on a new disaster.

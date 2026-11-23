@@ -35,11 +35,13 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
 - [x] Multimodal plan: OpenStreetMap building tags / population density as extra inputs (check data availability at disaster time), see `docs/MULTIMODAL_PLAN.md`
 - [x] Implement modality 1 (GHSL 2015 population, late fusion), runs A to D (Section 17, negative result)
 - [ ] Optional: GHS-POP R2023A 100 m check
-- [x] Hazard-footprint and terrain modality: layers and correlation analysis done (Section 20), fusion runs 5 of 12
+- [x] Hazard-footprint and terrain modality: layers, fusion runs (3 seeds x 2 settings x 2 variants) and per-feature check (Section 20)
+- [x] Backbones (ResNet-34/50, MobileNetV3, EfficientNet-B0) and efficiency with energy on the RTX 3060 (Section 27)
 - [x] Test the flood/major-damage hypothesis directly, retrained without the flood disasters (Section 24)
 - [x] Test-time batch-norm adaptation (Section 19), pretrained vs scratch (Section 21)
 - [x] Random split vs held-out disaster (Section 25), learning curve (Section 26)
-- [ ] Remaining backbones, leave-one-disaster-out sweep, final combined model
+- [ ] Leave-one-disaster-out sweep (queue `lodo`, 18 runs)
+- [ ] Final combined model (ResNet-50 and/or hazard context), picked on a validation disaster, 3 seeds
 - [x] Uncertainty: 3-seed deep ensembles, ECE / NLL / Brier, reliability and risk-coverage (Section 16)
 - [x] Failure analysis by building size, tile edge and image metadata (Section 18)
 - [ ] Human evaluation: all three of us label the 120 buildings in `reports/human_eval/label_buildings.html` (see `STAGE2_RESULTS.md`)

@@ -3,7 +3,9 @@
 Per model: parameters, checkpoint size, wall time of one full training epoch (same data, batch size,
 AMP and optimiser as train.py, no validation), peak GPU memory while training and for one inference
 batch, batch-1 latency on GPU and CPU (median of repeated runs), and wall time to score the whole test
-set including data loading.
+set including data loading. On a GPU it also samples the board power with nvidia-smi during the
+training epoch and the test-set pass, so we get the energy in joules (mean watts x seconds). That is
+the whole board, not just our process, so nothing else should run on the GPU during the benchmark.
 
 Usage:
     python -m xbd_damage.efficiency --shards data/crops --test-disasters hurricane-michael \
@@ -15,7 +17,10 @@ from __future__ import annotations
 import argparse
 import json
 import platform
+import shutil
 import statistics
+import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -27,6 +32,41 @@ from torch.utils.data import DataLoader
 from .datasets import make_datasets
 from .models import build_model, count_flops, count_params
 from .utils import save_json, seed_everything
+
+
+class PowerMeter:
+    """Reads the GPU board power (watts) with nvidia-smi in a background thread while the block runs."""
+
+    def __init__(self, interval: float = 0.25):
+        self.interval, self.samples, self._stop = interval, [], threading.Event()
+        self.enabled = shutil.which("nvidia-smi") is not None
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                out = subprocess.run(["nvidia-smi", "--query-gpu=power.draw", "--format=csv,noheader,nounits"],
+                                     capture_output=True, text=True, timeout=5).stdout
+                self.samples.append(float(out.strip().splitlines()[0]))
+            except Exception:  # a missed sample is fine, the mean uses the rest
+                pass
+            self._stop.wait(self.interval)
+
+    def __enter__(self):
+        self.t0 = time.perf_counter()
+        if self.enabled:
+            self._th = threading.Thread(target=self._run, daemon=True)
+            self._th.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.seconds = time.perf_counter() - self.t0
+        if self.enabled:
+            self._stop.set()
+            self._th.join()
+
+    def result(self) -> dict:
+        w = float(np.mean(self.samples)) if self.samples else float("nan")
+        return {"mean_watts": w, "seconds": self.seconds, "joules": w * self.seconds, "samples": len(self.samples)}
 
 
 def _sync(device: torch.device) -> None:
@@ -120,7 +160,8 @@ def main() -> None:
         run = Path(run)
         run_args = json.loads((run / "results.json").read_text())["args"]
         model_name, bb = run_args["model"], run_args.get("backbone", "resnet18")
-        r = {"model": model_name, "backbone": bb,
+        src = json.loads((run / "results.json").read_text())
+        r = {"model": model_name, "backbone": bb, "test_macro_f1": src.get("test", {}).get("macro_f1"),
              "params_millions": count_params(build_model(model_name, False, backbone=bb)) / 1e6,
              "gflops_per_building": count_flops(build_model(model_name, False, upsample=args.upsample, backbone=bb)),
              "checkpoint_mb": (run / "best.pt").stat().st_size / 2**20}
@@ -130,7 +171,9 @@ def main() -> None:
         model = build_model(model_name, pretrained=True, upsample=args.upsample, backbone=bb).to(device)
         loader = DataLoader(ds["train"], batch_size=args.batch_size, shuffle=True, num_workers=0,
                             pin_memory=device.type == "cuda")
-        r["train_epoch"] = train_one_epoch(model, loader, device)
+        with PowerMeter() as pm:
+            r["train_epoch"] = train_one_epoch(model, loader, device)
+        r["train_energy"] = pm.result()
         del model
         if device.type == "cuda":
             torch.cuda.empty_cache()
@@ -149,11 +192,13 @@ def main() -> None:
         test_loader = DataLoader(ds["test"], batch_size=args.batch_size, num_workers=0)
         _sync(device)
         t0 = time.perf_counter()
-        with torch.no_grad():
+        with PowerMeter() as pm, torch.no_grad():
             for pre, post, _ in test_loader:
                 model(pre.to(device), post.to(device)).argmax(1).cpu()
-        _sync(device)
+            _sync(device)
         r["test_set_seconds"] = time.perf_counter() - t0
+        r["test_energy"] = pm.result()
+        r["joules_per_1000_buildings"] = r["test_energy"]["joules"] / len(ds["test"]) * 1000
         cpu_model = model.to("cpu")
         with torch.no_grad():
             r["latency_cpu_batch1"] = time_runs(lambda: cpu_model(pre1[None], post1[None]),
@@ -165,14 +210,18 @@ def main() -> None:
         print(name, json.dumps(r))
 
     save_json(results, Path(args.out).with_suffix(".json"))
-    head = ("| model | params (M) | GFLOPs / building | checkpoint (MB) | train s/epoch | peak GPU MB train | peak GPU MB infer (batch "
-            f"{args.batch_size}) | GPU latency ms (batch 1) | CPU latency ms (batch 1) | test-set s ({env['test_buildings']}) |")
-    lines = [head, "|" + "---|" * 10]
+    head = ("| model | test macro-F1 | params (M) | GFLOPs / building | checkpoint (MB) | train s/epoch | train kJ/epoch | "
+            f"peak GPU MB train | peak GPU MB infer (batch {args.batch_size}) | GPU latency ms (batch 1) | "
+            f"CPU latency ms (batch 1) | test-set s ({env['test_buildings']}) | J / 1000 buildings |")
+    lines = [head, "|" + "---|" * 13]
+    nan = float("nan")
     for name, r in results["models"].items():
-        lines.append(f"| {name} | {r['params_millions']:.2f} | {r['gflops_per_building']:.2f} | {r['checkpoint_mb']:.1f} | {r['train_epoch']['seconds']:.1f} | "
-                     f"{r['train_epoch'].get('peak_alloc_mb', float('nan')):.0f} | {r['inference_peak_alloc_mb'] or float('nan'):.0f} | "
+        lines.append(f"| {name} | {r['test_macro_f1'] if r['test_macro_f1'] is not None else nan:.3f} | "
+                     f"{r['params_millions']:.2f} | {r['gflops_per_building']:.2f} | {r['checkpoint_mb']:.1f} | "
+                     f"{r['train_epoch']['seconds']:.1f} | {r['train_energy']['joules'] / 1000:.1f} | "
+                     f"{r['train_epoch'].get('peak_alloc_mb', nan):.0f} | {r['inference_peak_alloc_mb'] or nan:.0f} | "
                      f"{r['latency_gpu_batch1']['median_ms']:.2f} | {r['latency_cpu_batch1']['median_ms']:.1f} | "
-                     f"{r['test_set_seconds']:.1f} |")
+                     f"{r['test_set_seconds']:.1f} | {r['joules_per_1000_buildings']:.0f} |")
     Path(args.out).with_suffix(".md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
