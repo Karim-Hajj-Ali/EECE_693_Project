@@ -17,6 +17,13 @@ Usage (from the project root):
            with and without the hazard-type one-hots, 3 seeds per setting.
   lodo   : leave-one-disaster-out, post_only and siamese, every disaster held out on its own
            (michael is skipped, it is the same run as post_only_michael_s0 / siamese_michael_s0).
+  mask   : footprint-mask experiment, siamese on both settings, 3 seeds each (S = -CropSize, default 128):
+           siamese_mask<S>_*  = S px crops + the building's footprint as a 4th channel (--mask)
+           siamese_c<S>_*     = S px crops, no mask (separates "bigger crops" from "mask")
+           The reference is the existing siamese_{michael,fires}_s? (64 px, no mask).
+           Needs data\crops<S> first (128 px: about 10 GB of RAM when training loads it, 96 px: 5.5 GB):
+             python -m xbd_damage.crops --index data\index.csv --out data\crops128 --size 128 --mask
+           On Linux / Colab use scripts/run_queue.sh (same jobs and names).
 
 Every run uses the same settings as the progress report (10 epochs, 128 px, batch 64, sqrt class
 weights, workers 0). A run is skipped when its results.json already exists, so the script can be
@@ -24,9 +31,11 @@ stopped and started again without losing anything. Each run writes its console o
 <run dir>\stdout.log, and one line per finished run goes to runs\queue_<set>.log.
 #>
 param(
-    [ValidateSet("seeds", "extras", "multimodal", "backbones", "lodo", "hazard")][string]$Set = "seeds",
+    [ValidateSet("seeds", "extras", "multimodal", "backbones", "lodo", "hazard", "mask")][string]$Set = "seeds",
     [string]$Python = ".\.venv\Scripts\python.exe",
     [string]$Shards = "data\crops",
+    [int]$CropSize = 128,
+    [string]$ShardsBig = "",
     [string]$Runs = "runs",
     # go through the jobs from the end, so a second copy of the same queue can share the work
     [switch]$Reverse
@@ -43,8 +52,9 @@ $settings = [ordered]@{
 }
 $floods = @("hurricane-harvey", "hurricane-florence", "midwest-flooding")
 
-function Job($name, $model, $test, $seed, $extra = @()) {
-    [pscustomobject]@{ name = $name; model = $model; test = $test; seed = $seed; extra = $extra }
+function Job($name, $model, $test, $seed, $extra = @(), $shards = $null) {
+    # $shards: shard folder for this job (default: -Shards)
+    [pscustomobject]@{ name = $name; model = $model; test = $test; seed = $seed; extra = $extra; shards = $shards }
 }
 
 $jobs = @()
@@ -79,6 +89,22 @@ elseif ($Set -eq "lodo") {
     foreach ($m in "post_only", "siamese") {
         foreach ($d in $all) {
             $jobs += Job "${m}_lodo_${d}_s0" $m @($d) 0
+        }
+    }
+}
+elseif ($Set -eq "mask") {
+    if (-not $ShardsBig) { $ShardsBig = "data\crops$CropSize" }
+    if (-not (Test-Path (Join-Path $ShardsBig "*.npz"))) {
+        Write-Error "no shards in $ShardsBig - run: python -m xbd_damage.crops --index data\index.csv --out $ShardsBig --size $CropSize --mask"
+        exit 1
+    }
+    # seed-major and mask first, so the main comparison (mask vs the old siamese) exists early
+    foreach ($s in 0, 1, 2) {
+        foreach ($k in $settings.Keys) {
+            $jobs += Job "siamese_mask${CropSize}_${k}_s$s" "siamese" $settings[$k] $s @("--mask") $ShardsBig
+        }
+        foreach ($k in $settings.Keys) {
+            $jobs += Job "siamese_c${CropSize}_${k}_s$s" "siamese" $settings[$k] $s @() $ShardsBig
         }
     }
 }
@@ -150,9 +176,10 @@ foreach ($j in $jobs) {
     }
     New-Item -ItemType Directory -Force $out | Out-Null
     "$PID" | Set-Content $claim
-    $argList = @("-m", "xbd_damage.train", "--shards", $Shards, "--model", $j.model,
+    $jobShards = if ($j.shards) { $j.shards } else { $Shards }
+    $argList = @("-m", "xbd_damage.train", "--shards", $jobShards, "--model", $j.model,
                  "--test-disasters") + $j.test + @("--epochs", "10", "--upsample", "128", "--batch-size", "64",
-                 "--workers", "0", "--seed", "$($j.seed)", "--out", $out) + $j.extra
+                 "--workers", "0", "--seed", "$($j.seed)", "--out", $out, "--resume") + $j.extra
     $t0 = Get-Date
     & $Python @argList *> (Join-Path $out "stdout.log")
     $code = $LASTEXITCODE

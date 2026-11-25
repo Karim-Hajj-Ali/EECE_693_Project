@@ -31,7 +31,7 @@ import torch.nn.functional as F
 
 from .datasets import CropPairs
 from .labels import DAMAGE_CLASSES
-from .models import build_model
+from .models import build_model, require_no_mask
 from .utils import load_shards, save_json
 
 SHORT = ["no", "minor", "major", "destr."]
@@ -80,6 +80,7 @@ def center_fraction(cams: np.ndarray, context: float = 1.5) -> np.ndarray:
 
 def _load(run: Path, device):
     args = json.loads((run / "results.json").read_text())["args"]
+    require_no_mask(args, "gradcam")
     model = build_model(args["model"], pretrained=False, upsample=args["upsample"]).to(device)
     model.load_state_dict(torch.load(run / "best.pt", map_location=device))
     return model, args

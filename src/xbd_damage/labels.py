@@ -115,6 +115,42 @@ def lnglat_centres(data: dict) -> dict[str, tuple[float, float]]:
     return out
 
 
+def label_path_for(post_image_path: str | Path) -> Path:
+    """<split>/images/<tile>_post_disaster.png -> <split>/labels/<tile>_post_disaster.json"""
+    p = Path(post_image_path)
+    return p.parent.parent / "labels" / (p.stem + ".json")
+
+
+def read_tile_footprints(label_path: str | Path) -> tuple[dict[str, np.ndarray], list[np.ndarray]]:
+    """Pixel polygons of the buildings in one post-disaster label file.
+
+    Returns (classified, all_polys): ``classified`` maps uid -> polygon for the buildings that
+    ``read_post_label`` keeps (same uids, including its fallback uid), and ``all_polys`` holds every
+    building polygon in the tile, un-classified ones included, because a neighbouring building is in
+    the crop whatever its label.
+    """
+    label_path = Path(label_path)
+    with open(label_path) as f:
+        data = json.load(f)
+    tile = tile_id_from_label(label_path)
+    classified: dict[str, np.ndarray] = {}
+    all_polys: list[np.ndarray] = []
+    for feat in data.get("features", {}).get("xy", []):
+        props = feat.get("properties", {})
+        if props.get("feature_type", "building") != "building":
+            continue
+        try:
+            poly = parse_wkt_polygon(feat["wkt"])
+        except (KeyError, ValueError):
+            continue
+        all_polys.append(poly)
+        if props.get("subtype") in CLASS_TO_ID:
+            # same uid rule as read_post_label (the fallback counts classified buildings only)
+            uid = str(props.get("uid", f"{tile}-{len(classified)}"))
+            classified[uid] = poly
+    return classified, all_polys
+
+
 def read_post_label(label_path: str | Path) -> list[Building]:
     """Read one *_post_disaster.json and return its classified buildings.
 

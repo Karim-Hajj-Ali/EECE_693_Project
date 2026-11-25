@@ -33,7 +33,7 @@ from torch.utils.data import DataLoader
 from .datasets import CropPairs
 from .labels import DAMAGE_CLASSES
 from .metrics import summarize
-from .models import build_model
+from .models import build_model, require_no_mask
 from .splits import split_mask
 from .utils import save_json
 
@@ -99,6 +99,7 @@ def main() -> None:
     run, out = Path(args.run), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     targs = json.loads((run / "results.json").read_text())["args"]
+    require_no_mask(targs, "major_analysis")
     test_set = set(targs["test_disasters"])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = build_model(targs["model"], pretrained=False, upsample=targs["upsample"]).to(device)

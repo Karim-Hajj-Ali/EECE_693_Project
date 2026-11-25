@@ -617,3 +617,28 @@ python -m xbd_damage.efficiency --shards data/crops --test-disasters hurricane-m
 
 `efficiency.py` now also records GPU energy (nvidia-smi power sampled every 0.25 s) and the run's test
 macro-F1. TECHNICAL_NOTES Section 27.
+
+## R25: footprint mask channel and 128 px crops (queue `mask`, not run yet)
+
+Design and commands in TECHNICAL_NOTES Section 28. Shards: `data\crops128`, built with
+`python -m xbd_damage.crops --index data\index.csv --out data\crops128 --size 128 --mask`
+(same 10,000-per-disaster sample, seed 0, as `data\crops`).
+If the runs are done on Colab with 96 px crops (TECHNICAL_NOTES Section 28, "Running it on Colab"),
+the names are `siamese_mask96_*` / `siamese_c96_*` and the crops column is 96.
+
+| run | crops | mask | test macro-F1 | val macro-F1 | queue time |
+|---|---|---|---|---|---|
+| siamese_mask128_michael_s0 | 128 | yes | | | |
+| siamese_mask128_fires_s0 | 128 | yes | | | |
+| siamese_c128_michael_s0 | 128 | no | | | |
+| siamese_c128_fires_s0 | 128 | no | | | |
+| siamese_mask128_michael_s1 | 128 | yes | | | |
+| siamese_mask128_fires_s1 | 128 | yes | | | |
+| siamese_c128_michael_s1 | 128 | no | | | |
+| siamese_c128_fires_s1 | 128 | no | | | |
+| siamese_mask128_michael_s2 | 128 | yes | | | |
+| siamese_mask128_fires_s2 | 128 | yes | | | |
+| siamese_c128_michael_s2 | 128 | no | | | |
+| siamese_c128_fires_s2 | 128 | no | | | |
+
+Size x crowding breakdown: `reports/results/footprint_{michael,fires}.md`.

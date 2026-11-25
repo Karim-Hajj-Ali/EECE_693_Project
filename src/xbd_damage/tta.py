@@ -26,8 +26,8 @@ import numpy as np
 import torch
 
 from .metrics import per_group, summarize
-from .robustness import _norm, load_model, to_float
-from .utils import load_shards, save_json
+from .robustness import _norm, is_mask_run, load_model, to_float
+from .utils import check_crop_size, load_shards, save_json
 
 
 @torch.no_grad()
@@ -76,6 +76,13 @@ def main() -> None:
         out = Path(a.out) / run.name
         if (out / "results.json").exists() and not a.force:
             print("skip", run)
+            continue
+        if is_mask_run(run):
+            print("skip (trained with --mask, not supported here yet)", run)
+            continue
+        why = check_crop_size(json.loads((run / "results.json").read_text()), a.shards)
+        if why:
+            print("skip", run, "-", why)
             continue
         model, args = load_model(run, device)
         if args.get("context"):

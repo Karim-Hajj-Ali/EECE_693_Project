@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
+import random
 import time
 from pathlib import Path
 
@@ -21,6 +23,35 @@ from .datasets import make_datasets
 from .metrics import per_group, summarize
 from .models import BACKBONES, MODEL_NAMES, build_model, count_flops, count_params
 from .utils import save_json, seed_everything, tqdm
+
+
+def atomic_save(obj, path: Path) -> None:
+    """Write to <path>.tmp and rename, so a disconnect mid-write never leaves a broken checkpoint."""
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(obj, tmp)
+    os.replace(tmp, path)
+
+
+def try_resume(last_path: Path, model, opt, sched, scaler):
+    """State saved by the previous attempt of this run (--resume), or None to start from epoch 1."""
+    if not last_path.exists():
+        return None
+    try:
+        # on the CPU: the RNG states must stay CPU tensors; the optimiser moves its own state to the GPU
+        ck = torch.load(last_path, map_location="cpu", weights_only=False)
+    except Exception as e:  # a half-written file: start over rather than crash the queue
+        print(f"could not read {last_path} ({e}); starting from epoch 1")
+        return None
+    model.load_state_dict(ck["model"])
+    opt.load_state_dict(ck["opt"])
+    sched.load_state_dict(ck["sched"])
+    scaler.load_state_dict(ck["scaler"])
+    torch.set_rng_state(ck["rng_torch"])
+    np.random.set_state(ck["rng_np"])
+    random.setstate(ck["rng_py"])
+    if torch.cuda.is_available() and ck.get("rng_cuda") is not None:
+        torch.cuda.set_rng_state_all(ck["rng_cuda"])
+    return ck
 
 
 @torch.no_grad()
@@ -68,6 +99,10 @@ def main() -> None:
     ap.add_argument("--context-features", choices=["log", "rank", "generic", "generic_type"], default="log",
                     help="log/rank: GHSL population; generic(_type): f_ (and t_) columns from xbd_damage.hazard")
     ap.add_argument("--context-dropout", type=float, default=0.3, help="modality dropout rate during training")
+    ap.add_argument("--resume", action="store_true",
+                    help="save last.pt after every epoch and continue from it if it exists (Colab disconnects)")
+    ap.add_argument("--mask", action="store_true",
+                    help="add the building's footprint as a 4th input channel (shards from crops.py --mask)")
     ap.add_argument("--context-mask", nargs="*", default=None,
                     help="disasters whose context is treated as missing (time-rule check, e.g. hurricane-matthew)")
     args = ap.parse_args()
@@ -87,7 +122,7 @@ def main() -> None:
     ds = make_datasets(args.shards, args.test_disasters, args.val_frac, args.seed,
                        exclude_train=args.exclude_train, random_split=args.random_split,
                        label_noise=args.label_noise, train_frac=args.train_frac, context=ctx_cfg,
-                       val_disasters=args.val_disasters)
+                       val_disasters=args.val_disasters, use_mask=args.mask)
     context_stats = ds.pop("context_stats", None)
     print({k: len(v) for k, v in ds.items()})
     if context_stats:
@@ -114,22 +149,31 @@ def main() -> None:
         from .fusion import ContextFusion
 
         model = ContextFusion(args.model, ds["train"].ctx.shape[1], not args.no_pretrained, 4, args.upsample,
-                              backbone=args.backbone).to(device)
+                              backbone=args.backbone, mask=args.mask).to(device)
     else:
-        model = build_model(args.model, not args.no_pretrained, 4, args.upsample, args.backbone).to(device)
-    print(f"{args.model}: {count_params(model) / 1e6:.2f}M params")
+        model = build_model(args.model, not args.no_pretrained, 4, args.upsample, args.backbone,
+                            mask=args.mask).to(device)
+    print(f"{args.model}: {count_params(model) / 1e6:.2f}M params, crops {ds['train'].side} px"
+          + (", footprint mask channel" if args.mask else ""))
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(args.epochs, 1))
     use_amp = device.type == "cuda"
     scaler = torch.amp.GradScaler(enabled=use_amp)
 
     log_path = out / "train_log.csv"
-    with open(log_path, "w", newline="") as f:
-        csv.writer(f).writerow(["epoch", "train_loss", "val_macro_f1", "val_damage_f1", "val_acc", "seconds"])
-
     best, best_path = -1.0, out / "best.pt"
+    last_path = out / "last.pt"
     train_time = 0.0
-    for epoch in range(1, args.epochs + 1):
+    start_epoch = 1
+    # best.pt is written before last.pt in every epoch, so a usable last.pt always has a best.pt
+    ck = try_resume(last_path, model, opt, sched, scaler) if args.resume and best_path.exists() else None
+    if ck is not None:
+        start_epoch, best, train_time = ck["epoch"] + 1, ck["best"], ck["train_time"]
+        print(f"resuming after epoch {ck['epoch']} (best val macro-F1 so far {best:.4f})")
+    else:
+        with open(log_path, "w", newline="") as f:
+            csv.writer(f).writerow(["epoch", "train_loss", "val_macro_f1", "val_damage_f1", "val_acc", "seconds"])
+    for epoch in range(start_epoch, args.epochs + 1):
         model.train()
         t0, losses = time.time(), []
         for step, (*xs, y) in enumerate(tqdm(loaders["train"], desc=f"epoch {epoch}", leave=False)):
@@ -158,16 +202,23 @@ def main() -> None:
                                     f"{vm['damage_f1']:.4f}", f"{vm['accuracy']:.4f}", f"{time.time() - t0:.1f}"])
         if vm["macro_f1"] >= best:
             best = vm["macro_f1"]
-            torch.save(model.state_dict(), best_path)
+            atomic_save(model.state_dict(), best_path)
+        if args.resume:
+            atomic_save({"epoch": epoch, "best": best, "train_time": train_time, "model": model.state_dict(),
+                         "opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
+                         "rng_torch": torch.get_rng_state(), "rng_np": np.random.get_state(),
+                         "rng_py": random.getstate(),
+                         "rng_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
+                        last_path)
 
     model.load_state_dict(torch.load(best_path, map_location=device))
     results = {"args": vars(args), "params_millions": count_params(model) / 1e6,
-               "train_seconds": train_time, "best_val_macro_f1": best}
+               "train_seconds": train_time, "best_val_macro_f1": best, "crop_size": ds["train"].side}
     if context_stats:
         results["context_stats"] = context_stats
     if not args.context:
         try:
-            results["gflops_per_building"] = count_flops(model, side=64)
+            results["gflops_per_building"] = count_flops(model, side=ds["train"].side)
         except Exception as e:  # FLOP counting is a nice-to-have, never fail a run over it
             print("flop count skipped:", e)
     for split in ("val", "test"):
@@ -201,6 +252,7 @@ def main() -> None:
             torch.cuda.synchronize()
     results["latency_ms_per_building"] = (time.time() - t0) / 20 * 1000
     save_json(results, out / "results.json")
+    last_path.unlink(missing_ok=True)  # only needed while training; ~130 MB per run on Drive
     print("saved", out / "results.json")
 
 
