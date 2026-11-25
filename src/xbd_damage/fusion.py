@@ -33,9 +33,11 @@ from .utils import save_json
 
 class ContextFusion(nn.Module):
     def __init__(self, image_model: str, ctx_dim: int, pretrained: bool = True, num_classes: int = 4,
-                 upsample: int | None = None, ctx_hidden: int = 32, backbone: str = "resnet18"):
+                 upsample: int | None = None, ctx_hidden: int = 32, backbone: str = "resnet18",
+                 mask: bool = False):
         super().__init__()
-        self.image = build_model(image_model, pretrained, num_classes, upsample, backbone)
+        self.image = build_model(image_model, pretrained, num_classes, upsample, backbone, mask=mask)
+        self.in_ch_per_image = self.image.in_ch_per_image
         self.image.head = nn.Identity()  # keep the embedding, drop the image-only head
         self.ctx = nn.Sequential(nn.Linear(ctx_dim, ctx_hidden), nn.ReLU(inplace=True), nn.Dropout(0.1),
                                  nn.Linear(ctx_hidden, ctx_hidden), nn.ReLU(inplace=True))
@@ -84,9 +86,10 @@ def cmd_check(args) -> None:
         a = json.loads((run / "results.json").read_text())["args"]
         ctx_cfg = {"path": a["context"], "features": a["context_features"], "dropout": 0.0,
                    "mask_disasters": a.get("context_mask")}
-        ds = make_datasets(args.shards, a["test_disasters"], a["val_frac"], a["seed"], context=ctx_cfg)["test"]
+        ds = make_datasets(args.shards, a["test_disasters"], a["val_frac"], a["seed"], context=ctx_cfg,
+                           use_mask=a.get("mask", False))["test"]
         model = ContextFusion(a["model"], ds.ctx.shape[1], pretrained=False, upsample=a.get("upsample"),
-                              backbone=a.get("backbone", "resnet18"))
+                              backbone=a.get("backbone", "resnet18"), mask=a.get("mask", False))
         model.load_state_dict(torch.load(run / "best.pt", map_location=device))
         model.to(device).eval()
         y = ds.y

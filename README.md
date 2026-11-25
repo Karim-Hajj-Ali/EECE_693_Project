@@ -74,6 +74,14 @@ python -m xbd_damage.fusion check --runs "runs/siamese_ctx_*"
 python -m xbd_damage.failure_analysis --group siamese=runs/siamese_michael_s? --name michael --out reports/results/failures_michael
 python -m xbd_damage.human_eval make      # then open reports/human_eval/label_buildings.html
 python -m xbd_damage.human_eval score --model-runs siamese=runs/siamese_*_s?
+
+# footprint mask channel + 128 px crops (TECHNICAL_NOTES Section 28)
+# on Colab: notebooks/colab_mask.ipynb with scripts/run_queue.sh (96 px crops, see Section 28)
+python -m xbd_damage.crops --index data/index.csv --out data/crops128 --size 128 --mask
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set mask
+python -m xbd_damage.footprint_analysis --shards data/crops128 --name michael `
+    --group base64="runs/siamese_michael_s?" crop128="runs/siamese_c128_michael_s?" mask128="runs/siamese_mask128_michael_s?" `
+    --out reports/results/footprint_michael
 ```
 
 ## Layout
@@ -82,7 +90,7 @@ python -m xbd_damage.human_eval score --model-runs siamese=runs/siamese_*_s?
 src/xbd_damage/
   labels.py     xBD JSON/WKT parsing
   index.py      raw xBD -> building index (CSV)
-  crops.py      per-building pre/post crops cached as npz shards
+  crops.py      per-building pre/post crops cached as npz shards (--mask: + footprint mask, crowding)
   splits.py     held-out-disaster test split + tile-level validation split
   metrics.py    macro-F1, xView2-style damage F1, confusion matrix, per-disaster metrics
   baseline.py   majority class / logistic regression / gradient boosting on change features
@@ -99,16 +107,19 @@ src/xbd_damage/
   aggregate.py      seeds -> mean ± sd, seed ensemble, bootstrap, calibration (ECE), risk-coverage
   robustness.py     image corruptions, colour matching, FGSM / PGD / "hide the damage" attacks
   failure_analysis.py  test accuracy by tile edge, building size and image acquisition
+  footprint_analysis.py  footprint-mask experiment: scores by building size and crowding, paired bootstrap
   ghsl.py           GHSL 2015 population around each building (+ population-only baseline)
   fusion.py         late fusion of the image model with the population context, missing-context check
   human_eval.py     labelling page for people + scoring (kappa) against xBD and the model
   eda.py        dataset statistics and figures
   synth.py      synthetic xBD-format data for smoke tests only
-scripts/        run_queue.ps1 (overnight training queues)
+scripts/        run_queue.ps1 (overnight training queues), run_queue.sh (same queues on Linux / Colab)
 tests/          pytest suite
 docs/           plan, data instructions, experiment log
 ```
 
 ## Status
 
-Stage 1 code is in place. Real-data results go in [`docs/EXPERIMENT_LOG.md`](docs/EXPERIMENT_LOG.md).
+Stage 1 and stage 2 are done (see [`docs/STAGE2_RESULTS.md`](docs/STAGE2_RESULTS.md)); the footprint-mask
+experiment, leave-one-disaster-out and the final model are still to run. Every real-data run is in
+[`docs/EXPERIMENT_LOG.md`](docs/EXPERIMENT_LOG.md).

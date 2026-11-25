@@ -17,11 +17,23 @@ class CropPairs(Dataset):
     """Yields (pre, post, label) with pre/post as normalised float tensors (3, S, S).
 
     Augmentation applies the SAME random flip/rot90 to the pre and post crop so that the pair stays aligned.
+
+    use_mask : add the building's footprint (crops.py --mask) as a 4th channel to BOTH the pre and the
+               post crop, so the model is told which building in the crop it has to judge. The mask
+               is in [0, 1] (not normalised) and goes through the same flips / rotations as the image.
+
+    The crops are not copied: the dataset keeps a reference to the full array plus its row indices,
+    so train / val / test share one copy of the images in memory.
     """
 
-    def __init__(self, data: dict, mask: np.ndarray, augment: bool = False):
+    def __init__(self, data: dict, mask: np.ndarray, augment: bool = False, use_mask: bool = False):
         idx = np.flatnonzero(mask)
-        self.X = data["X"][idx]
+        self.idx = idx
+        self._X = data["X"]
+        if use_mask and "M" not in data:
+            raise ValueError("use_mask needs shards built with `python -m xbd_damage.crops ... --mask`")
+        self._M = data["M"] if use_mask else None
+        self.use_mask = use_mask
         self.y = data["y"][idx]
         self.disaster = data["disaster"][idx]
         self.tile_id = data["tile_id"][idx]
@@ -29,18 +41,35 @@ class CropPairs(Dataset):
         self.area = data["area"][idx]
         self.augment = augment
 
+    @property
+    def X(self) -> np.ndarray:
+        """The crops of this split (a copy; kept for older code)."""
+        return self._X[self.idx]
+
+    @property
+    def side(self) -> int:
+        return int(self._X.shape[2])
+
     def __len__(self) -> int:
         return len(self.y)
 
     def __getitem__(self, i: int):
-        pair = torch.from_numpy(self.X[i]).float().div_(255.0)  # (2, S, S, 3)
+        j = self.idx[i]
+        pair = torch.from_numpy(self._X[j]).float().div_(255.0)  # (2, S, S, 3)
         pair = pair.permute(0, 3, 1, 2)  # (2, 3, S, S)
+        if self.use_mask:
+            m = torch.from_numpy(self._M[j]).float().div_(255.0)  # (S, S)
+            pair = torch.cat([pair, m.expand(2, 1, *m.shape)], dim=1)  # (2, 4, S, S)
         if self.augment:
             if torch.rand(()) < 0.5:
                 pair = pair.flip(-1)
             if torch.rand(()) < 0.5:
                 pair = pair.flip(-2)
             pair = torch.rot90(pair, int(torch.randint(0, 4, ())), dims=(-2, -1))
+        if self.use_mask:
+            pair = pair.clone()
+            pair[:, :3] = (pair[:, :3] - MEAN) / STD
+            return pair[0], pair[1], int(self.y[i])
         pre = (pair[0] - MEAN) / STD
         post = (pair[1] - MEAN) / STD
         return pre, post, int(self.y[i])
@@ -110,8 +139,10 @@ def context_matrix(data: dict, path: str, features: str = "log", mask_disasters=
 def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0.1, seed: int = 0,
                   exclude_train: list[str] | None = None, random_split: float | None = None,
                   label_noise: float = 0.0, train_frac: float = 1.0, context: dict | None = None,
-                  val_disasters: list[str] | None = None):
+                  val_disasters: list[str] | None = None, use_mask: bool = False):
     """train / val / test datasets.
+
+    use_mask      : footprint mask as a 4th channel (see CropPairs); needs shards from crops.py --mask.
 
     val_disasters : if set, validation = ALL buildings of these disasters, which are then left out of
                     training (the usual val tiles of the other disasters go back to training). This
@@ -148,9 +179,9 @@ def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0
     if train_frac < 1.0:
         masks["train"] &= np.array([_tile_bucket(t, "train-frac") < train_frac for t in data["tile_id"]])
     out = {
-        "train": CropPairs(data, masks["train"], augment=True),
-        "val": CropPairs(data, masks["val"]),
-        "test": CropPairs(data, masks["test"]),
+        "train": CropPairs(data, masks["train"], augment=True, use_mask=use_mask),
+        "val": CropPairs(data, masks["val"], use_mask=use_mask),
+        "test": CropPairs(data, masks["test"], use_mask=use_mask),
     }
     if label_noise > 0:
         for i, s in enumerate(("train", "val")):

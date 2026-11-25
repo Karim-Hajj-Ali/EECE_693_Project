@@ -4,6 +4,11 @@ post_only : post-disaster crop only             (answers "is the pre-disaster im
 early     : pre and post stacked as 6 channels  (early fusion)
 siamese   : shared encoder on pre and post, head sees [f_pre, f_post, |f_post - f_pre|] (late fusion)
 
+mask=True : every image gets a 4th input channel with the footprint of the building being judged
+            (crops.py --mask), so post_only / siamese read 4 channels and early reads 8. The new
+            channel's first-layer weights start at ZERO, so at step 0 the network computes exactly
+            what the ImageNet model computes and only learns to use the mask during training.
+
 Backbones (for the accuracy vs compute comparison): resnet18 (default, used for every main result),
 resnet34, resnet50, mobilenet_v3_large, efficientnet_b0. All are the torchvision ImageNet versions,
 with the classifier removed so the backbone returns its pooled feature vector.
@@ -39,20 +44,40 @@ def _widen_first_conv(old: nn.Conv2d, in_ch: int) -> nn.Conv2d:
     return new
 
 
-def _backbone(name: str, pretrained: bool, in_ch: int = 3) -> tuple[nn.Module, int]:
+def _first_conv(old: nn.Conv2d, groups: int, mask: bool) -> nn.Conv2d:
+    """First conv for ``groups`` stacked images of 3 (+1 mask) channels each: [r,g,b,(m)] * groups.
+
+    The RGB filters are the old ones divided by ``groups`` (as in _widen_first_conv); mask filters are 0.
+    """
+    per = 3 + int(mask)
+    new = nn.Conv2d(groups * per, old.out_channels, old.kernel_size, old.stride, old.padding,
+                    bias=old.bias is not None)
+    with torch.no_grad():
+        w = torch.zeros_like(new.weight)
+        for g in range(groups):
+            w[:, g * per:g * per + 3] = old.weight / groups
+        new.weight.copy_(w)
+        if old.bias is not None:
+            new.bias.copy_(old.bias)
+    return new
+
+
+def _backbone(name: str, pretrained: bool, in_ch: int = 3, mask: bool = False) -> tuple[nn.Module, int]:
+    """in_ch = 3 x number of stacked images (3 or 6); mask adds one footprint channel per image."""
     if name not in _TV:
         raise ValueError(f"unknown backbone {name!r}; choose from {BACKBONES}")
     fn, wname = _TV[name]
     weights = getattr(torchvision.models, wname).IMAGENET1K_V1 if pretrained else None
     net = getattr(torchvision.models, fn)(weights=weights)
+    groups = in_ch // 3
     if name.startswith("resnet"):
-        if in_ch != 3:
-            net.conv1 = _widen_first_conv(net.conv1, in_ch)
+        if in_ch != 3 or mask:
+            net.conv1 = _first_conv(net.conv1, groups, mask)
         dim = net.fc.in_features
         net.fc = nn.Identity()
     else:  # mobilenet / efficientnet: features -> avgpool -> classifier
-        if in_ch != 3:
-            net.features[0][0] = _widen_first_conv(net.features[0][0], in_ch)
+        if in_ch != 3 or mask:
+            net.features[0][0] = _first_conv(net.features[0][0], groups, mask)
         dim = next(m for m in net.classifier.modules() if isinstance(m, nn.Linear)).in_features
         net.classifier = nn.Identity()
     return net, dim
@@ -64,9 +89,11 @@ def _resnet18(pretrained: bool, in_ch: int = 3) -> tuple[nn.Module, int]:
 
 
 class _Base(nn.Module):
-    def __init__(self, upsample: int | None):
+    def __init__(self, upsample: int | None, mask: bool = False):
         super().__init__()
         self.upsample = upsample
+        self.mask = mask
+        self.in_ch_per_image = 3 + int(mask)
 
     def _up(self, x: torch.Tensor) -> torch.Tensor:
         if self.upsample and x.shape[-1] != self.upsample:
@@ -75,9 +102,10 @@ class _Base(nn.Module):
 
 
 class PostOnly(_Base):
-    def __init__(self, pretrained: bool, num_classes: int, upsample: int | None, backbone: str = "resnet18"):
-        super().__init__(upsample)
-        self.enc, dim = _backbone(backbone, pretrained)
+    def __init__(self, pretrained: bool, num_classes: int, upsample: int | None, backbone: str = "resnet18",
+                 mask: bool = False):
+        super().__init__(upsample, mask)
+        self.enc, dim = _backbone(backbone, pretrained, mask=mask)
         self.emb_dim = dim
         self.head = nn.Linear(dim, num_classes)
 
@@ -86,9 +114,10 @@ class PostOnly(_Base):
 
 
 class EarlyFusion(_Base):
-    def __init__(self, pretrained: bool, num_classes: int, upsample: int | None, backbone: str = "resnet18"):
-        super().__init__(upsample)
-        self.enc, dim = _backbone(backbone, pretrained, in_ch=6)
+    def __init__(self, pretrained: bool, num_classes: int, upsample: int | None, backbone: str = "resnet18",
+                 mask: bool = False):
+        super().__init__(upsample, mask)
+        self.enc, dim = _backbone(backbone, pretrained, in_ch=6, mask=mask)
         self.emb_dim = dim
         self.head = nn.Linear(dim, num_classes)
 
@@ -97,9 +126,10 @@ class EarlyFusion(_Base):
 
 
 class Siamese(_Base):
-    def __init__(self, pretrained: bool, num_classes: int, upsample: int | None, backbone: str = "resnet18"):
-        super().__init__(upsample)
-        self.enc, dim = _backbone(backbone, pretrained)
+    def __init__(self, pretrained: bool, num_classes: int, upsample: int | None, backbone: str = "resnet18",
+                 mask: bool = False):
+        super().__init__(upsample, mask)
+        self.enc, dim = _backbone(backbone, pretrained, mask=mask)
         self.emb_dim = 3 * dim
         self.head = nn.Sequential(nn.Linear(3 * dim, 256), nn.ReLU(inplace=True), nn.Dropout(0.3),
                                   nn.Linear(256, num_classes))
@@ -112,11 +142,18 @@ class Siamese(_Base):
 
 
 def build_model(name: str, pretrained: bool = True, num_classes: int = 4,
-                upsample: int | None = None, backbone: str = "resnet18") -> nn.Module:
+                upsample: int | None = None, backbone: str = "resnet18", mask: bool = False) -> nn.Module:
     cls = {"post_only": PostOnly, "early": EarlyFusion, "siamese": Siamese}.get(name)
     if cls is None:
         raise ValueError(f"unknown model {name!r}; choose from {MODEL_NAMES}")
-    return cls(pretrained, num_classes, upsample, backbone)
+    return cls(pretrained, num_classes, upsample, backbone, mask)
+
+
+def require_no_mask(train_args: dict, tool: str) -> None:
+    """Analysis tools that build their own image tensors do not add the footprint channel yet."""
+    if train_args.get("mask"):
+        raise SystemExit(f"{tool} does not support runs trained with --mask yet "
+                         f"(it feeds 3-channel images); use evaluate / aggregate / footprint_analysis instead")
 
 
 def count_params(model: nn.Module) -> int:
@@ -133,7 +170,7 @@ def count_flops(model: nn.Module, side: int = 64) -> float:
     was_training = model.training
     model.eval()
     dev = next(model.parameters()).device
-    x = torch.zeros(1, 3, side, side, device=dev)
+    x = torch.zeros(1, getattr(model, "in_ch_per_image", 3), side, side, device=dev)
     with torch.no_grad(), FlopCounterMode(display=False) as fc:
         model(x, x)
     model.train(was_training)

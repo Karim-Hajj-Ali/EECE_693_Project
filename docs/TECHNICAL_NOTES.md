@@ -1145,3 +1145,117 @@ In short, for this task the compute is small next to the cost of getting the ima
 place. What actually decides the choice is accuracy and robustness on a new disaster, plus file size
 if the model has to be shipped. On data size against gain, see the learning curve (Section 26):
 going from 10% to 100% of the training tiles adds only about 0.014 on a new disaster.
+
+## 28. Telling the model which building to judge (footprint mask channel)
+
+**The problem.** Every crop is a square 1.5x the building's size, with a 32 px minimum, centred on the
+building. The model is never told which building in the crop is the one being labelled; it has to
+assume "the thing in the middle". For a small house in a dense neighbourhood the 32 px minimum window
+can hold several houses, some damaged and some not. Section 18 already showed that small buildings
+are where the errors pile up.
+
+**The change.** `crops.py --mask` rasterises the building's own polygon (from the label JSON next to
+the images, so the index does not have to be rebuilt) into the same window as the image crop, and
+`train.py --mask` gives it to the network as a 4th channel next to RGB, for the pre and the post crop
+(early fusion gets 8 channels). Details:
+
+- The mask is drawn at 4x the crop size and averaged down, so a 20 px house keeps its shape and the
+  border pixels get partial values. Pixel j of the tile is taken to span [j, j+1), the same convention
+  as the bbox of the crop window, so mask and image line up pixel for pixel (tested in
+  `tests/test_footprint.py`).
+- One mask is used for both images: xBD gives one polygon per building and the pre/post tiles are aligned.
+- The mask goes through the same flips and rotations as the images, and is not normalised (0 to 1).
+- The first-layer filters for the mask channel start at **zero**. At step 0 the network is exactly the
+  ImageNet ResNet-18, so any difference after training comes from the network learning to use the mask.
+  The RGB filters are copied as before.
+- The same command also records how crowded each crop is: `n_other` (other buildings with at least
+  part of their footprint inside the window, un-classified ones included), `other_frac` (share of the
+  crop covered by them) and `target_frac` (share covered by the building itself).
+
+**128 px crops.** The new shards are built at 128 px instead of 64 px. This is a side change, not the
+main one. The models already resize every crop to 128 px before the CNN (`--upsample 128`), so the
+compute is the same; storing 128 px just removes one 64 -> 128 resize. It only adds real detail for
+the larger buildings: the median building is about 900 px², so its crop window is about 45 to 50 tile
+pixels and the 64 px crop was already an enlargement for roughly three quarters of the buildings. The
+limit on detail is the satellite resolution, not the crop size. To keep the two changes apart, the
+queue also trains a 128 px model without the mask.
+
+**Runs (queue `mask`).** Siamese, both settings, 3 seeds, same training settings as every other run:
+
+| group | crops | mask | runs |
+|---|---|---|---|
+| reference | 64 px | no | `siamese_{michael,fires}_s{0,1,2}` (already done, R11) |
+| crop128 | 128 px | no | `siamese_c128_{michael,fires}_s{0,1,2}` |
+| mask128 | 128 px | yes | `siamese_mask128_{michael,fires}_s{0,1,2}` |
+
+The shards use the same `--max-per-disaster 10000 --seed 0` sample, so all three groups are tested on
+the same 10,000 michael / 20,000 fire buildings; the analysis matches them on (tile_id, uid) anyway.
+
+**Analysis.** `python -m xbd_damage.footprint_analysis` scores the groups on the same buildings, split
+by building size (area quartiles), by crowding (0 / 1-2 / 3-5 / 6+ other buildings in the crop), and by
+size x crowding (small = Q1-Q2, crowded = at least the median number of neighbours). For each bin:
+macro-F1 mean ± sd over seeds and of the seed ensemble, F1 for minor and major damage, and for each
+group against the reference the ensemble delta with a 95% paired tile bootstrap CI and in how many
+seeds it wins. What would support the idea: a positive overall delta that is **largest for small,
+crowded buildings** and close to zero for large, isolated ones. If the gain were the same everywhere,
+it would more likely come from the 128 px crops than from the mask (compare crop128 with mask128).
+
+Size and crowding are not independent: because of the 32 px minimum, small buildings get a relatively
+larger window and so more neighbours. The script prints the rank correlation, and the size x crowding
+table is the one to quote when separating the two.
+
+```powershell
+python -m xbd_damage.crops --index data\index.csv --out data\crops128 --size 128 --mask
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set mask
+foreach ($k in "michael", "fires") {
+  python -m xbd_damage.footprint_analysis --shards data\crops128 --name $k `
+      --group base64="runs/siamese_${k}_s?" crop128="runs/siamese_c128_${k}_s?" mask128="runs/siamese_mask128_${k}_s?" `
+      --out reports/results/footprint_$k
+  python -m xbd_damage.aggregate --name mask_$k --group siamese=runs/siamese_${k}_s? `
+      crop128=runs/siamese_c128_${k}_s? mask128=runs/siamese_mask128_${k}_s? `
+      --pairs siamese:mask128 siamese:crop128 crop128:mask128 --out reports/results/seeds_mask_$k
+}
+```
+
+Outputs: `reports/results/footprint_{michael,fires}.{md,json}` and `reports/figures/footprint_*.png`
+(top: macro-F1 per bin for each group, bottom: delta against the reference with its CI).
+
+**Practical notes.**
+- Memory: 128 px shards are 4x larger. All 85,273 buildings at 128 px are about 8.4 GB of images plus
+  1.4 GB of masks in RAM. `load_shards` now fills one preallocated array instead of concatenating
+  (which held everything twice) and the datasets index into it instead of copying their split, so
+  peak use is about the final size. With 16 GB of RAM this should fit; if it does not, build the
+  shards with `--size 96` instead (about 5.5 GB) and say so in the report.
+- Building the 128 px mask shards takes a few minutes longer than the 64 px ones (the masks and
+  neighbour counts cost about 6 ms per building).
+- `robustness`, `tta`, `gradcam`, `pre_ablation` and `major_analysis` feed 3-channel images and do not
+  support mask runs yet; the sweeps (`robustness run`, `tta`) skip them, and also skip runs whose crop
+  size differs from the `--shards` folder given, so the old 64 px workflow is unchanged.
+  `evaluate`, `aggregate`, `failure_analysis` and `footprint_analysis` only read predictions and work for
+  every run (give `evaluate` the 128 px shards for the error gallery of the new runs).
+- Results: none yet. Fill in from `reports/results/footprint_*.md` when the queue has finished.
+
+**Running it on Colab** (`notebooks/colab_mask.ipynb`, `scripts/run_queue.sh`).
+
+- *Memory:* Colab has about 12.7 GB of RAM and training holds every crop in memory, so the 128 px shards
+  (9.8 GB with masks, plus 2 to 3 GB for PyTorch) do not fit. Building the crops in chunks does not
+  change this: `crops.py` already writes one shard per disaster, so building is cheap; the limit is
+  training, which needs all of them at once. On Colab we use **96 px** crops: 4.7 GB of images + 0.8 GB
+  of masks. This loses almost nothing, because every crop is resized to 128 px before the CNN anyway and
+  96 vs 128 only differs for buildings wider than 64 px (on michael 75% are under about 37 px wide). The
+  run names carry the size (`siamese_mask96_*`, `siamese_c96_*`), so 96 and 128 runs never mix.
+- *Where things live:* the 96 px shards are built on the laptop (`--size 96 --mask`) and uploaded to
+  Drive; each session copies them to Colab's local disk. Checkpoints and results are written straight
+  to Drive. The 6 reference runs only need `results.json` and `test_predictions.npz` on Drive.
+- *Disconnects:* the queue starts every run with `train.py --resume`, which saves `last.pt` (model,
+  optimiser, scheduler, AMP scaler, RNG states) after every epoch and continues from it, so a disconnect
+  costs at most one epoch. `last.pt` is deleted once `results.json` is written. Finished runs are skipped.
+- *Time:* on the RTX 3060 a siamese epoch at 128 px takes 86 s (Section 27), so a run alone is about
+  15 to 20 min. A Colab T4 should be somewhat slower; expect roughly 20 to 35 min per run including
+  loading and testing. The first run (michael, mask, seed 0) measures it. One seed per session = 4 runs
+  = about 1.5 to 2.5 h, so the 12 runs take three sessions; `--max-hours` stops the queue from starting
+  a run late in a session.
+- *What to compare:* the new runs are trained on a different GPU with 2 loader workers (the laptop runs
+  used 0), which only changes the order of the random augmentations. The cleanest test of the mask is
+  therefore **c96 vs mask96**: same crops, same machine, the mask is the only difference. base64 vs c96
+  shows the effect of the crop size.

@@ -57,8 +57,8 @@ from PIL import Image
 from .datasets import MEAN, STD
 from .labels import DAMAGE_CLASSES
 from .metrics import summarize
-from .models import build_model
-from .utils import load_shards, save_json
+from .models import build_model, require_no_mask
+from .utils import check_crop_size, load_shards, save_json
 
 SEVERITIES = {
     "noise": [0.02, 0.04, 0.08, 0.12, 0.18],
@@ -195,9 +195,14 @@ class WithContext(torch.nn.Module):
         return self.model(pre, post, self.ctx[torch.as_tensor(self.rows, device=self.ctx.device)])
 
 
+def is_mask_run(run: Path) -> bool:
+    return bool(json.loads((Path(run) / "results.json").read_text())["args"].get("mask"))
+
+
 def load_model(run: Path, device):
     res = json.loads((run / "results.json").read_text())
     args = res["args"]
+    require_no_mask(args, "robustness")
     if args.get("context"):
         from .fusion import ContextFusion
 
@@ -332,6 +337,19 @@ def cmd_run(args) -> None:
     runs = sorted({Path(p) for pat in args.runs for p in glob.glob(pat)
                    if (Path(p) / "best.pt").exists() and (Path(p) / "results.json").exists()})
     # group by setting so the test crops and their JPEG versions are prepared once per setting
+    skipped = [r for r in runs if is_mask_run(r)]
+    if skipped:  # e.g. "runs/*_michael_s?" also matches siamese_mask128_michael_s0
+        print(f"skipping {len(skipped)} run(s) trained with --mask (not supported here yet):",
+              ", ".join(r.name for r in skipped))
+    runs = [r for r in runs if not is_mask_run(r)]
+    keep = []
+    for r in runs:
+        why = check_crop_size(json.loads((r / "results.json").read_text()), args.shards)
+        if why:
+            print("skip", r.name, "-", why)
+        else:
+            keep.append(r)
+    runs = keep
     runs.sort(key=lambda r: (tuple(json.loads((r / "results.json").read_text())["args"]["test_disasters"]), str(r)))
     cache: dict = {}
     for run in runs:

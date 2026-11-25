@@ -68,6 +68,13 @@ written up in TECHNICAL_NOTES:
 
 ## Not started yet
 
+- **footprint mask (25 Nov):** the model gets the building's own footprint as a 4th input channel, so it
+  knows which house in the crop to judge, and the crops are stored at 128 px. Code is in, runs are not:
+  build `data\crops128` (`python -m xbd_damage.crops --index data\index.csv --out data\crops128 --size 128 --mask`),
+  then queue `mask` (12 runs), then `xbd_damage.footprint_analysis` for the breakdown by building size and
+  crowding. TECHNICAL_NOTES Section 28. This could change which image model the final model builds on,
+  so it should finish before the final-model runs. On Colab: `notebooks/colab_mask.ipynb` (96 px crops,
+  3 sessions of 4 runs, results on Drive).
 - leave-one-disaster-out, post_only and siamese, 18 runs (queue `lodo`)
 - final model: ResNet-50 and/or the hazard context, chosen on a validation disaster (not on michael
   or the fires), then 3 seeds

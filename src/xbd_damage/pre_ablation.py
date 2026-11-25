@@ -22,7 +22,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from .datasets import MEAN, STD, CropPairs
 from .metrics import summarize
-from .models import build_model
+from .models import build_model, require_no_mask
 from .train import predict
 from .utils import load_shards, save_json
 
@@ -70,6 +70,7 @@ def main() -> None:
 
     run = Path(args.run)
     train_args = json.loads((run / "results.json").read_text())["args"]
+    require_no_mask(train_args, "pre_ablation")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = build_model(train_args["model"], pretrained=False, upsample=train_args["upsample"]).to(device)
     model.load_state_dict(torch.load(run / "best.pt", map_location=device))
