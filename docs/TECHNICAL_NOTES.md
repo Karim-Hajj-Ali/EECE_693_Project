@@ -1259,3 +1259,74 @@ Outputs: `reports/results/footprint_{michael,fires}.{md,json}` and `reports/figu
   used 0), which only changes the order of the random augmentations. The cleanest test of the mask is
   therefore **c96 vs mask96**: same crops, same machine, the mask is the only difference. base64 vs c96
   shows the effect of the crop size.
+
+## 29. Validating on a held-out disaster (hurricane-matthew)
+
+**Fixed on 5 Dec 2026, before any run with this setup existed.** The validation disaster will not be
+changed later, whatever the test results show.
+
+**Why.** Until now the epoch (and every setting) was chosen on 10% random *tiles* of the training
+disasters. Those tiles come from disasters the model trains on, so every model scores about 0.80 there
+and 0.35-0.40 on the unseen test disaster, and the tile score does not rank models the way the test
+does. On michael (3 seeds, reports/results/seeds_michael.md) the tiles rank siamese (0.779) > early
+(0.777) > post_only (0.762), the test ranks early (0.373) > post_only (0.362) > siamese (0.359). The
+validation should behave like the test: a whole disaster the model has never seen.
+
+**Why matthew.** Class counts in our 10,000-per-disaster sample (no / minor / major / destroyed):
+
+| disaster | no | minor | major | destroyed | usable as validation? |
+|---|---|---|---|---|---|
+| hurricane-matthew | 1932 | 4950 | 1461 | 1657 | yes: every class in the thousands |
+| hurricane-harvey | 5002 | 1203 | 3623 | 172 | destroyed too thin for a stable macro-F1 |
+| hurricane-florence | 4689 | 132 | 1245 | 54 | minor and destroyed missing |
+| midwest-flooding, mexico-earthquake, palu-tsunami, guatemala-volcano | | | | | almost no minor and/or major |
+| hurricane-michael, santa-rosa-wildfire, socal-fire | | | | | test disasters |
+
+The cost: matthew holds about 75% of the minor-damage buildings the michael model trains on (4,950 of
+~6,600), so holding it out lowers michael's test score. Therefore: **every decision is made on
+matthew, then the final model is retrained once on all training disasters, matthew included**, for
+the number of epochs matthew chose (median over seeds), with `train.py --select-last`.
+
+**Rules (enforced in code).**
+1. matthew is never trained on: `make_datasets` asserts that no building of a validation or test
+   disaster is in the training split, and that no tile is in two splits. `results.json` records the
+   disasters and class counts of every split (`split_info`).
+2. Everything computed from the data uses the training split only: the class weights
+   (`train.py`, from `ds["train"].y`) and the scaling of the hazard / terrain / population features
+   (`make_datasets`, training buildings only). With matthew and michael both out of training, the
+   "wind hurricane" disaster-type feature never varies in training and is switched off automatically.
+3. Nothing is chosen on michael or the fires: the test set is scored once, at the end of a run.
+
+**The old tile validation as a recorded second opinion.** `--diag-tile-val` keeps the usual 10% val
+tiles out of training (so the training set is exactly the old one minus matthew) and records their
+macro-F1 every epoch. It never chooses anything; the run also saves the epoch the tiles would have
+chosen (`best_tiles.pt`) and scores it on test at the end (`test_tile_selected`). That answers the
+professor's question inside the same runs: same weights, same data, only the rule that picks the
+epoch differs.
+
+**Runs (queue sets in run_queue.ps1, in this order; `pc` = all of them).**
+
+| set | runs | what |
+|---|---|---|
+| mval | 18 | siamese, then post_only and early; 3 seeds x (michael, fires); 64 px; `<model>_mval_<setting>_s<seed>` |
+| mval_mask | 12 | siamese with and without the footprint mask, 96 px crops (Section 28); `siamese_mval_{mask96,c96}_<setting>_s<seed>` |
+| nofloods_seeds | 4 | seeds 1 and 2 of Section 24 (post_only, siamese) on the **old** setup: without matthew and the floods, michael's training data would keep only ~190 minor-damage buildings, so the result would not be about floods |
+| refit | later | the chosen model on all training disasters, `--select-last`, epochs from the matthew runs |
+
+**Report.** `python -m xbd_damage.val_protocol --runs <runs>` writes `reports/results/val_protocol.md`:
+per model the matthew val, the tile val (recorded), the test with matthew's epoch (the official number),
+the test had the tiles chosen, and the old tile-validated runs; whether each validation ranks the
+models like the test; Spearman between each validation and test over the runs; the epoch-choice
+comparison inside the runs; the mask and no-floods tables; the refit epoch counts. With 3 models and 9
+runs per setting the ranking evidence is weak, and the report says how many runs each number rests on.
+
+**Training speed.** On Windows `--workers 0` made the GPU wait for the per-image Python loading.
+`train.py` now uses `batches.FastBatches` by default: one batch is a single index into the in-memory
+uint8 array, prepared by a background thread, and the flips / rotations and normalisation run on the
+GPU (same augmentation as before). Every epoch logs the GPU utilisation (nvidia-smi) and the share of
+time spent waiting for data (`train_log.csv`, `results.json`). On machines with less RAM than the
+crops, `--mmap-dir` reads them through memory-mapped files.
+
+**PC.** scripts/pc/ holds the one-click setup for the training PC (SETUP.bat: Git, Python, CUDA
+PyTorch, tests, smoke runs) and START_FIRST_RUN.bat / START_TRAINING.bat (the queue, results pushed to
+the matthew-val branch after every run). docs/PC_SETUP.md has the steps.

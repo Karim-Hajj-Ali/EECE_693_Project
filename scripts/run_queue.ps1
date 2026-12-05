@@ -25,26 +25,51 @@ Usage (from the project root):
              python -m xbd_damage.crops --index data\index.csv --out data\crops128 --size 128 --mask
            On Linux / Colab use scripts/run_queue.sh (same jobs and names).
 
+  Validation on a held-out disaster (TECHNICAL_NOTES Section 29). hurricane-matthew is the validation
+  disaster for every decision; it is never trained on. The usual 10% val tiles stay out of training
+  and are only recorded (--diag-tile-val), never used to choose anything.
+  mval           : siamese, then post_only and early; 3 seeds x (michael, fires); 64 px crops (-Shards)
+                   runs <model>_mval_<setting>_s<seed>
+  mval_mask      : siamese with and without the footprint mask, S px crops (-CropSize / -ShardsBig),
+                   3 seeds x (michael, fires): siamese_mval_mask<S>_*, siamese_mval_c<S>_*
+  nofloods_seeds : seeds 1 and 2 of the no-floods experiment on the OLD setup (tile validation,
+                   matthew in training), post_only and siamese: <model>_michael_nofloods_s<seed>
+  pc             : mval, then mval_mask, then nofloods_seeds (the agreed order)
+  first          : only siamese_mval_michael_s0 (the first run of "pc"; a quick check of the setup)
+
+  -PushResults   : after every finished run, copy its results.json and train_log.csv to
+                   reports\runs\<run>\, refresh the summaries (xbd_damage.val_protocol), commit and push
+                   to -Branch. Checkpoints, predictions and data are never committed.
+
 Every run uses the same settings as the progress report (10 epochs, 128 px, batch 64, sqrt class
 weights, workers 0). A run is skipped when its results.json already exists, so the script can be
 stopped and started again without losing anything. Each run writes its console output to
 <run dir>\stdout.log, and one line per finished run goes to runs\queue_<set>.log.
 #>
 param(
-    [ValidateSet("seeds", "extras", "multimodal", "backbones", "lodo", "hazard", "mask")][string]$Set = "seeds",
+    [ValidateSet("seeds", "extras", "multimodal", "backbones", "lodo", "hazard", "mask",
+                 "mval", "mval_mask", "nofloods_seeds", "pc", "first")][string]$Set = "seeds",
     [string]$Python = ".\.venv\Scripts\python.exe",
     [string]$Shards = "data\crops",
     [int]$CropSize = 128,
     [string]$ShardsBig = "",
     [string]$Runs = "runs",
     # go through the jobs from the end, so a second copy of the same queue can share the work
-    [switch]$Reverse
+    [switch]$Reverse,
+    [switch]$PushResults,
+    [string]$Branch = "matthew-val",
+    # memory-map the crops through this folder (machines with less RAM than the crops)
+    [string]$MmapDir = ""
 )
 
 $ErrorActionPreference = "Continue"
 $env:PYTHONPATH = "src"
 $env:TQDM_DISABLE = "1"        # keep the log files readable
 $env:PYTHONUNBUFFERED = "1"    # so stdout.log fills while a run is going, not only at the end
+
+# keep Windows from sleeping while this queue runs (the request ends with this process; no setting changes)
+Add-Type -Namespace XbdQueue -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+[XbdQueue.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null
 
 $settings = [ordered]@{
     michael = @("hurricane-michael")
@@ -57,7 +82,57 @@ function Job($name, $model, $test, $seed, $extra = @(), $shards = $null) {
     [pscustomobject]@{ name = $name; model = $model; test = $test; seed = $seed; extra = $extra; shards = $shards }
 }
 
+function Push-Results($name) {
+    # results.json + train_log.csv only; never checkpoints, predictions or data
+    $src = Join-Path $Runs $name
+    $dst = Join-Path "reports\runs" $name
+    New-Item -ItemType Directory -Force $dst | Out-Null
+    Copy-Item (Join-Path $src "results.json"), (Join-Path $src "train_log.csv") $dst -Force
+    & $Python -m xbd_damage.val_protocol --runs $Runs --out reports\results\val_protocol *> (Join-Path $Runs "val_protocol.log")
+    git add -- "reports/runs/$name" "reports/results/val_protocol.md" "reports/results/val_protocol.json" "reports/figures/val_protocol.png" 2>$null
+    git commit -q -m "results: $name" 2>$null
+    git pull -q --rebase origin $Branch 2>$null
+    git push -q origin "HEAD:$Branch" 2>$null
+    if ($LASTEXITCODE -ne 0) { "[$(Get-Date -Format s)] push failed for $name (goes with the next push)" | Add-Content $status }
+    else { "[$(Get-Date -Format s)] pushed $name to $Branch" | Add-Content $status }
+}
+
+$valArgs = @("--val-disasters", "hurricane-matthew", "--diag-tile-val")
 $jobs = @()
+if ($Set -eq "first") {
+    $jobs += Job "siamese_mval_michael_s0" "siamese" $settings["michael"] 0 $valArgs
+}
+if ($Set -in "mval", "pc") {
+    foreach ($m in "siamese", "post_only", "early") {
+        foreach ($s in 0, 1, 2) {
+            foreach ($k in $settings.Keys) {
+                $jobs += Job "${m}_mval_${k}_s$s" $m $settings[$k] $s $valArgs
+            }
+        }
+    }
+}
+if ($Set -in "mval_mask", "pc") {
+    if (-not $ShardsBig) { $ShardsBig = "data\crops$CropSize" }
+    if (-not (Test-Path (Join-Path $ShardsBig "*.npz"))) {
+        Write-Warning "no shards in $ShardsBig (needs crops.py --size $CropSize --mask): mask runs left out"
+    } else {
+        foreach ($s in 0, 1, 2) {
+            foreach ($k in $settings.Keys) {
+                $jobs += Job "siamese_mval_mask${CropSize}_${k}_s$s" "siamese" $settings[$k] $s ($valArgs + @("--mask")) $ShardsBig
+                $jobs += Job "siamese_mval_c${CropSize}_${k}_s$s" "siamese" $settings[$k] $s $valArgs $ShardsBig
+            }
+        }
+    }
+}
+if ($Set -in "nofloods_seeds", "pc") {
+    # OLD setup on purpose: tile validation and matthew in training. Without matthew AND the floods,
+    # michael's training data has almost no minor damage left, so the result would not be about floods.
+    foreach ($s in 1, 2) {
+        foreach ($m in "post_only", "siamese") {
+            $jobs += Job "${m}_michael_nofloods_s$s" $m $settings["michael"] $s (@("--exclude-train") + $floods)
+        }
+    }
+}
 if ($Set -eq "seeds") {
     # seed-major order, so a full set of models exists early even if the night gets cut short
     foreach ($s in 0, 1, 2) {
@@ -180,6 +255,7 @@ foreach ($j in $jobs) {
     $argList = @("-m", "xbd_damage.train", "--shards", $jobShards, "--model", $j.model,
                  "--test-disasters") + $j.test + @("--epochs", "10", "--upsample", "128", "--batch-size", "64",
                  "--workers", "0", "--seed", "$($j.seed)", "--out", $out, "--resume") + $j.extra
+    if ($MmapDir) { $argList += @("--mmap-dir", $MmapDir) }
     $t0 = Get-Date
     & $Python @argList *> (Join-Path $out "stdout.log")
     $code = $LASTEXITCODE
@@ -189,7 +265,10 @@ foreach ($j in $jobs) {
     if (Test-Path $res) {
         $r = Get-Content $res -Raw | ConvertFrom-Json
         $line += "  test macro-F1=$([math]::Round($r.test.macro_f1, 4))  val macro-F1=$([math]::Round($r.best_val_macro_f1, 4))"
+        if ($r.gpu_util_mean) { $line += "  GPU $([math]::Round($r.gpu_util_mean))%" }
     }
     $line | Add-Content $status
+    Write-Host $line
+    if ($PushResults -and (Test-Path $res)) { Push-Results $j.name }
 }
 "[$(Get-Date -Format s)] queue '$Set' finished" | Add-Content $status

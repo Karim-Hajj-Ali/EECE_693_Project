@@ -55,10 +55,10 @@ class CropPairs(Dataset):
 
     def __getitem__(self, i: int):
         j = self.idx[i]
-        pair = torch.from_numpy(self._X[j]).float().div_(255.0)  # (2, S, S, 3)
+        pair = torch.from_numpy(np.array(self._X[j])).float().div_(255.0)  # (2, S, S, 3); copy: may be a read-only memmap
         pair = pair.permute(0, 3, 1, 2)  # (2, 3, S, S)
         if self.use_mask:
-            m = torch.from_numpy(self._M[j]).float().div_(255.0)  # (S, S)
+            m = torch.from_numpy(np.array(self._M[j])).float().div_(255.0)  # (S, S)
             pair = torch.cat([pair, m.expand(2, 1, *m.shape)], dim=1)  # (2, 4, S, S)
         if self.augment:
             if torch.rand(()) < 0.5:
@@ -139,7 +139,8 @@ def context_matrix(data: dict, path: str, features: str = "log", mask_disasters=
 def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0.1, seed: int = 0,
                   exclude_train: list[str] | None = None, random_split: float | None = None,
                   label_noise: float = 0.0, train_frac: float = 1.0, context: dict | None = None,
-                  val_disasters: list[str] | None = None, use_mask: bool = False):
+                  val_disasters: list[str] | None = None, use_mask: bool = False,
+                  diag_tile_val: bool = False, mmap_dir: str | None = None):
     """train / val / test datasets.
 
     use_mask      : footprint mask as a 4th channel (see CropPairs); needs shards from crops.py --mask.
@@ -147,6 +148,12 @@ def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0
     val_disasters : if set, validation = ALL buildings of these disasters, which are then left out of
                     training (the usual val tiles of the other disasters go back to training). This
                     picks checkpoints on a disaster the model has never seen, like the test setting.
+    diag_tile_val : with val_disasters: do NOT give the usual val tiles back to training; return them
+                    as "val_tiles", a second validation that is only recorded (never used to choose
+                    anything). Training is then exactly the tile-validation training set minus the
+                    val disasters, so old and new runs differ only by those disasters.
+    mmap_dir      : read the crops through memory-mapped .npy files in this folder (see load_shards),
+                    for machines with too little RAM to hold all crops.
 
     exclude_train : disasters dropped from train and val (they are not in test either, unless listed
                     in test_disasters). Used for the flood-exclusion experiment.
@@ -161,7 +168,7 @@ def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0
                     population context (see xbd_damage.ghsl). Features are standardised with the
                     mean / std of the TRAINING buildings only.
     """
-    data = load_shards(shard_dir)
+    data = load_shards(shard_dir, mmap_dir=mmap_dir)
     if random_split:
         lab = random_tile_split(data["tile_id"], random_split, val_frac, seed)
         masks = {s: lab == s for s in ("train", "val", "test")}
@@ -169,22 +176,48 @@ def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0
         masks = {s: split_mask(data["disaster"], data["tile_id"], s, test_disasters, val_frac, seed)
                  for s in ("train", "val", "test")}
     if val_disasters and not random_split:
+        missing = set(val_disasters) - set(np.unique(data["disaster"]))
+        if missing:
+            raise ValueError(f"--val-disasters not in the shards: {sorted(missing)}")
+        if set(val_disasters) & set(test_disasters):
+            raise ValueError("a disaster cannot be both validation and test")
         held = np.isin(data["disaster"], list(val_disasters)) & ~masks["test"]
-        masks["train"] = (masks["train"] | masks["val"]) & ~held
+        if diag_tile_val:
+            masks["val_tiles"] = masks["val"] & ~held
+            masks["train"] = masks["train"] & ~held
+        else:
+            masks["train"] = (masks["train"] | masks["val"]) & ~held
         masks["val"] = held
+    elif diag_tile_val:
+        raise ValueError("diag_tile_val needs val_disasters")
     if exclude_train:
         keep = ~np.isin(data["disaster"], list(exclude_train))
-        masks["train"] &= keep
-        masks["val"] &= keep
+        for s in ("train", "val", "val_tiles"):
+            if s in masks:
+                masks[s] &= keep
     if train_frac < 1.0:
         masks["train"] &= np.array([_tile_bucket(t, "train-frac") < train_frac for t in data["tile_id"]])
-    out = {
-        "train": CropPairs(data, masks["train"], augment=True, use_mask=use_mask),
-        "val": CropPairs(data, masks["val"], use_mask=use_mask),
-        "test": CropPairs(data, masks["test"], use_mask=use_mask),
-    }
+    # leakage guards: no validation-disaster or test building may be trained on, and no tile may sit
+    # in two splits
+    if val_disasters and not random_split:
+        leak = set(np.unique(data["disaster"][masks["train"]])) & set(val_disasters)
+        assert not leak, f"validation disaster in training: {leak}"
+    if not random_split:
+        leak = set(np.unique(data["disaster"][masks["train"]])) & set(test_disasters)
+        assert not leak, f"test disaster in training: {leak}"
+    names = list(masks)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            shared = set(data["tile_id"][masks[a]]) & set(data["tile_id"][masks[b]])
+            assert not shared, f"{len(shared)} tiles in both {a} and {b}"
+    out = {s: CropPairs(data, masks[s], augment=(s == "train"), use_mask=use_mask) for s in masks}
+    out["split_info"] = {s: {"n": int(masks[s].sum()),
+                             "disasters": {str(d): int(c) for d, c in
+                                           zip(*np.unique(data["disaster"][masks[s]], return_counts=True))},
+                             "class_counts": np.bincount(data["y"][masks[s]], minlength=4).tolist()}
+                         for s in masks}
     if label_noise > 0:
-        for i, s in enumerate(("train", "val")):
+        for i, s in enumerate(s for s in ("train", "val", "val_tiles") if s in masks):
             ds = out[s]
             ds.y_clean = ds.y.copy()
             ds.y = adjacent_label_noise(ds.y, label_noise, seed + i)
@@ -198,8 +231,8 @@ def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0
         # a column that never varies in training (e.g. "is a fire" when both fires are held out) carries
         # nothing the model could learn, and would explode at test time, so it is switched off
         C[:, :-1][:, sd < 1e-5] = 0.0
-        for s in ("train", "val", "test"):
+        for s in masks:
             out[s] = CropPairsCtx(out[s], C[masks[s]], context.get("dropout", 0.0) if s == "train" else 0.0)
         out["context_stats"] = {"mean": mu.tolist(), "std": sd.tolist(),
-                                "missing_share": {s: float(C[masks[s], -1].mean()) for s in ("train", "val", "test")}}
+                                "missing_share": {s: float(C[masks[s], -1].mean()) for s in masks}}
     return out

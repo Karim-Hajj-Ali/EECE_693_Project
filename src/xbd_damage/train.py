@@ -11,6 +11,8 @@ import argparse
 import csv
 import os
 import random
+import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -54,6 +56,41 @@ def try_resume(last_path: Path, model, opt, sched, scaler):
     return ck
 
 
+class GpuMonitor:
+    """Samples GPU utilisation with nvidia-smi every few seconds in a background thread.
+
+    Used to check that training keeps the GPU busy instead of waiting for data. Silently does
+    nothing when nvidia-smi is not available.
+    """
+
+    def __init__(self, every: float = 5.0):
+        self.samples: list[tuple[float, float]] = []
+        self.every = every
+        self._stop = threading.Event()
+        self._t = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                r = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                                   capture_output=True, text=True, timeout=10)
+                self.samples.append((time.time(), float(r.stdout.strip().splitlines()[0])))
+            except Exception:
+                return
+            self._stop.wait(self.every)
+
+    def start(self):
+        self._t.start()
+        return self
+
+    def stop(self):
+        self._stop.set()
+
+    def mean_between(self, t0: float, t1: float) -> float | None:
+        v = [u for t, u in self.samples if t0 <= t <= t1]
+        return float(np.mean(v)) if v else None
+
+
 @torch.no_grad()
 def predict(model, loader, device):
     """Works for image-only batches (pre, post, y) and context batches (pre, post, ctx, y)."""
@@ -92,6 +129,18 @@ def main() -> None:
                     help="share of random tiles from ALL disasters used as test (ignores --test-disasters)")
     ap.add_argument("--val-disasters", nargs="*", default=None,
                     help="validate on these whole disasters (left out of training) instead of random tiles")
+    ap.add_argument("--diag-tile-val", action="store_true",
+                    help="with --val-disasters: keep the usual val tiles out of training as a second validation "
+                         "that is only RECORDED (never used to choose); also saves best_tiles.pt and scores it "
+                         "on test at the end, to compare the two ways of choosing the epoch")
+    ap.add_argument("--select-last", action="store_true",
+                    help="no checkpoint selection: keep the last epoch (final refit on all training disasters "
+                         "with an epoch count chosen beforehand on the validation disaster)")
+    ap.add_argument("--loader", choices=["fast", "torch"], default="fast",
+                    help="fast: whole batches from memory, augmentation on the GPU (default); torch: DataLoader. "
+                         "Context runs always use the DataLoader")
+    ap.add_argument("--mmap-dir", default=None,
+                    help="memory-map the crops through .npy files in this folder (machines with little RAM)")
     ap.add_argument("--train-frac", type=float, default=1.0,
                     help="use only this share of the training tiles (learning curve)")
     ap.add_argument("--context", default=None,
@@ -122,9 +171,12 @@ def main() -> None:
     ds = make_datasets(args.shards, args.test_disasters, args.val_frac, args.seed,
                        exclude_train=args.exclude_train, random_split=args.random_split,
                        label_noise=args.label_noise, train_frac=args.train_frac, context=ctx_cfg,
-                       val_disasters=args.val_disasters, use_mask=args.mask)
+                       val_disasters=args.val_disasters, use_mask=args.mask,
+                       diag_tile_val=args.diag_tile_val, mmap_dir=args.mmap_dir)
     context_stats = ds.pop("context_stats", None)
-    print({k: len(v) for k, v in ds.items()})
+    split_info = ds.pop("split_info")
+    for s, info in split_info.items():
+        print(f"{s:9s} n={info['n']:6d} classes={info['class_counts']} disasters={sorted(info['disasters'])}")
     if context_stats:
         print("context:", context_stats)
     if args.label_noise > 0:
@@ -132,9 +184,16 @@ def main() -> None:
         print(f"label noise: {changed:.3%} of training labels moved one level")
     if len(ds["train"]) == 0 or len(ds["test"]) == 0:
         raise SystemExit("empty train or test split - check --test-disasters against the shard names")
-    mk = lambda d, shuffle: DataLoader(d, batch_size=args.batch_size, shuffle=shuffle,
-                                       num_workers=args.workers, pin_memory=device.type == "cuda")
-    loaders = {"train": mk(ds["train"], True), "val": mk(ds["val"], False), "test": mk(ds["test"], False)}
+    use_fast = args.loader == "fast" and not args.context
+    if use_fast:
+        from .batches import FastBatches
+
+        mk = lambda d, shuffle: FastBatches(d, args.batch_size, shuffle, device)
+    else:
+        mk = lambda d, shuffle: DataLoader(d, batch_size=args.batch_size, shuffle=shuffle,
+                                           num_workers=args.workers, pin_memory=device.type == "cuda")
+    loaders = {s: mk(d, s == "train") for s, d in ds.items()}
+    has_tiles = "val_tiles" in ds and len(ds["val_tiles"]) > 0
 
     counts = np.bincount(ds["train"].y, minlength=4).astype(float)
     if args.class_weights == "none":
@@ -162,6 +221,9 @@ def main() -> None:
 
     log_path = out / "train_log.csv"
     best, best_path = -1.0, out / "best.pt"
+    best_tiles, best_tiles_path = -1.0, out / "best_tiles.pt"
+    best_epoch, best_epoch_tiles = 0, 0
+    history: list[dict] = []
     last_path = out / "last.pt"
     train_time = 0.0
     start_epoch = 1
@@ -169,16 +231,29 @@ def main() -> None:
     ck = try_resume(last_path, model, opt, sched, scaler) if args.resume and best_path.exists() else None
     if ck is not None:
         start_epoch, best, train_time = ck["epoch"] + 1, ck["best"], ck["train_time"]
+        best_tiles, best_epoch = ck.get("best_tiles", -1.0), ck.get("best_epoch", 0)
+        best_epoch_tiles, history = ck.get("best_epoch_tiles", 0), ck.get("history", [])
         print(f"resuming after epoch {ck['epoch']} (best val macro-F1 so far {best:.4f})")
     else:
         with open(log_path, "w", newline="") as f:
-            csv.writer(f).writerow(["epoch", "train_loss", "val_macro_f1", "val_damage_f1", "val_acc", "seconds"])
+            csv.writer(f).writerow(["epoch", "train_loss", "val_macro_f1", "val_damage_f1", "val_acc", "seconds",
+                                    "val_tiles_macro_f1", "gpu_util", "data_wait_share"])
+    gpu = GpuMonitor().start() if device.type == "cuda" else None
     for epoch in range(start_epoch, args.epochs + 1):
         model.train()
-        t0, losses = time.time(), []
-        for step, (*xs, y) in enumerate(tqdm(loaders["train"], desc=f"epoch {epoch}", leave=False)):
+        t0, losses, wait = time.time(), [], 0.0
+        it = iter(tqdm(loaders["train"], desc=f"epoch {epoch}", leave=False))
+        step = 0
+        while True:
             if args.max_steps and step >= args.max_steps:
                 break
+            tw = time.time()
+            try:
+                *xs, y = next(it)
+            except StopIteration:
+                break
+            wait += time.time() - tw
+            step += 1
             xs, y = [x.to(device) for x in xs], y.to(device)
             opt.zero_grad(set_to_none=True)
             with torch.autocast(device_type=device.type, enabled=use_amp):
@@ -187,33 +262,65 @@ def main() -> None:
             scaler.step(opt)
             scaler.update()
             losses.append(loss.item())
+        getattr(it, "close", lambda: None)()  # stops the batch thread when --max-steps ended the epoch early
         sched.step()
-        train_time += time.time() - t0
+        t_train = time.time()
+        train_time += t_train - t0
+        util = gpu.mean_between(t0, t_train) if gpu else None
+        wait_share = wait / max(t_train - t0, 1e-9)
 
         if len(ds["val"]):
             p, yv = predict(model, loaders["val"], device)
             vm = summarize(yv, p.argmax(1))
         else:
             vm = {"macro_f1": 0.0, "damage_f1": 0.0, "accuracy": 0.0}
+        vt = None
+        if has_tiles:  # recorded only, never used to choose
+            p, yt = predict(model, loaders["val_tiles"], device)
+            vt = summarize(yt, p.argmax(1))
         print(f"epoch {epoch}: loss={np.mean(losses):.4f} val macro-F1={vm['macro_f1']:.3f} "
-              f"damage-F1={vm['damage_f1']:.3f} acc={vm['accuracy']:.3f}")
+              f"damage-F1={vm['damage_f1']:.3f} acc={vm['accuracy']:.3f}"
+              + (f" | tile-val macro-F1={vt['macro_f1']:.3f}" if vt else "")
+              + (f" | GPU {util:.0f}%" if util is not None else "") + f" | waiting for data {wait_share:.0%}")
         with open(log_path, "a", newline="") as f:
             csv.writer(f).writerow([epoch, f"{np.mean(losses):.5f}", f"{vm['macro_f1']:.4f}",
-                                    f"{vm['damage_f1']:.4f}", f"{vm['accuracy']:.4f}", f"{time.time() - t0:.1f}"])
-        if vm["macro_f1"] >= best:
-            best = vm["macro_f1"]
+                                    f"{vm['damage_f1']:.4f}", f"{vm['accuracy']:.4f}", f"{time.time() - t0:.1f}",
+                                    f"{vt['macro_f1']:.4f}" if vt else "", f"{util:.0f}" if util is not None else "",
+                                    f"{wait_share:.3f}"])
+        history.append({"epoch": epoch, "val_macro_f1": vm["macro_f1"],
+                        "val_tiles_macro_f1": vt["macro_f1"] if vt else None,
+                        "gpu_util": util, "data_wait_share": wait_share, "train_seconds": t_train - t0})
+        if args.select_last or vm["macro_f1"] >= best:
+            best, best_epoch = vm["macro_f1"], epoch
             atomic_save(model.state_dict(), best_path)
+        if vt and vt["macro_f1"] >= best_tiles:
+            best_tiles, best_epoch_tiles = vt["macro_f1"], epoch
+            atomic_save(model.state_dict(), best_tiles_path)
         if args.resume:
-            atomic_save({"epoch": epoch, "best": best, "train_time": train_time, "model": model.state_dict(),
+            atomic_save({"epoch": epoch, "best": best, "best_tiles": best_tiles, "best_epoch": best_epoch,
+                         "best_epoch_tiles": best_epoch_tiles, "history": history,
+                         "train_time": train_time, "model": model.state_dict(),
                          "opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
                          "rng_torch": torch.get_rng_state(), "rng_np": np.random.get_state(),
                          "rng_py": random.getstate(),
                          "rng_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
                         last_path)
 
+    if gpu:
+        gpu.stop()
     model.load_state_dict(torch.load(best_path, map_location=device))
     results = {"args": vars(args), "params_millions": count_params(model) / 1e6,
-               "train_seconds": train_time, "best_val_macro_f1": best, "crop_size": ds["train"].side}
+               "train_seconds": train_time, "best_val_macro_f1": best, "crop_size": ds["train"].side,
+               "best_epoch": best_epoch, "selection": "last epoch" if args.select_last else
+               ("val disasters: " + ", ".join(args.val_disasters) if args.val_disasters else "val tiles"),
+               "split_info": split_info, "class_weights": [float(v) for v in w], "epochs_log": history}
+    utils = [h["gpu_util"] for h in history if h.get("gpu_util") is not None]
+    if utils:
+        results["gpu_util_mean"] = float(np.mean(utils))
+    results["data_wait_share_mean"] = float(np.mean([h["data_wait_share"] for h in history])) if history else None
+    if has_tiles:
+        results["best_val_tiles_macro_f1"] = best_tiles
+        results["best_epoch_tiles"] = best_epoch_tiles
     if context_stats:
         results["context_stats"] = context_stats
     if not args.context:
@@ -221,8 +328,8 @@ def main() -> None:
             results["gflops_per_building"] = count_flops(model, side=ds["train"].side)
         except Exception as e:  # FLOP counting is a nice-to-have, never fail a run over it
             print("flop count skipped:", e)
-    for split in ("val", "test"):
-        if len(ds[split]) == 0:
+    for split in ("val", "val_tiles", "test"):
+        if split not in ds or len(ds[split]) == 0:
             continue
         probs, y = predict(model, loaders[split], device)
         pred = probs.argmax(1)
@@ -235,6 +342,18 @@ def main() -> None:
         s = results[split]
         print(f"[{split}] n={s['n']} macro-F1={s['macro_f1']:.3f} damage-F1={s['damage_f1']:.3f} "
               f"acc={s['accuracy']:.3f} ordinal-MAE={s['ordinal_mae']:.3f}")
+
+    if has_tiles and not args.context:
+        # diagnostic only: what the test score would have been had the tile validation chosen the epoch
+        diag = build_model(args.model, False, 4, args.upsample, args.backbone, mask=args.mask).to(device)
+        diag.load_state_dict(torch.load(best_tiles_path, map_location=device))
+        probs, y = predict(diag, loaders["test"], device)
+        results["test_tile_selected"] = summarize(y, probs.argmax(1))
+        np.savez_compressed(out / "test_predictions_tile_selected.npz", probs=probs, y=y,
+                            tile_id=ds["test"].tile_id, uid=ds["test"].uid)
+        s = results["test_tile_selected"]
+        print(f"[test, epoch chosen by tile-val (diagnostic)] epoch {best_epoch_tiles}: macro-F1={s['macro_f1']:.3f}")
+        del diag
 
     # rough inference latency (batch of 1, 20 runs)
     model.eval()

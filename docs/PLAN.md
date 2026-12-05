@@ -40,6 +40,10 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
 - [x] Test the flood/major-damage hypothesis directly, retrained without the flood disasters (Section 24)
 - [x] Test-time batch-norm adaptation (Section 19), pretrained vs scratch (Section 21)
 - [x] Random split vs held-out disaster (Section 25), learning curve (Section 26)
+- [ ] **Validation on hurricane-matthew** (fixed 5 Dec 2026, TECHNICAL_NOTES Section 29): siamese, post_only,
+      early, 3 seeds x 2 settings (queue `mval`), then the mask runs on 96 px (queue `mval_mask`), then 2 more
+      no-floods seeds on the old setup (queue `nofloods_seeds`); report `xbd_damage.val_protocol`;
+      then the final model retrained with matthew included (`--select-last`)
 - [ ] Footprint mask channel + 128 px crops, siamese, 3 seeds x 2 settings x (mask, no mask), queue `mask`,
       then `xbd_damage.footprint_analysis` by building size and crowding (TECHNICAL_NOTES Section 28)
 - [ ] Leave-one-disaster-out sweep (queue `lodo`, 18 runs)

@@ -119,3 +119,102 @@ def test_resume_restores_model_optimiser_and_rng(tmp_path):
     path.write_bytes(b"half a file")
     assert try_resume(path, *make()) is None
     assert try_resume(tmp_path / "missing.pt", *make()) is None
+
+
+# ------------------------------------------------------------ held-out validation disaster + fast batches
+def _mval_shards(tmp_path, mask=False):
+    generate(tmp_path / "xbd", n_disasters=4, tiles_per_disaster=8, seed=2)
+    idx = build_index(tmp_path / "xbd")
+    out = tmp_path / "crops"
+    out.mkdir()
+    for d, g in idx.groupby("disaster"):
+        np.savez_compressed(out / f"{d}.npz", **build_shard(g, 32, 1.5, mask=mask))
+    return out
+
+
+def test_val_disaster_is_never_trained_on_and_tiles_stay_diagnostic(tmp_path):
+    from xbd_damage.datasets import make_datasets
+
+    shards = _mval_shards(tmp_path)
+    test, val = ["synth-disaster-d"], ["synth-disaster-b"]
+    old = make_datasets(str(shards), test, 0.25, 0)
+    new = make_datasets(str(shards), test, 0.25, 0, val_disasters=val, diag_tile_val=True)
+    assert set(new["val"].disaster) == set(val)
+    assert not set(new["train"].disaster) & set(val + test)
+    assert not set(new["val_tiles"].disaster) & set(val + test)
+    # training = the old tile-validation training set minus the validation disaster, nothing else
+    keep = old["train"].disaster != val[0]
+    assert sorted(new["train"].uid) == sorted(old["train"].uid[keep])
+    assert sorted(new["val_tiles"].uid) == sorted(old["val"].uid[old["val"].disaster != val[0]])
+    info = new["split_info"]
+    assert set(info) == {"train", "val", "val_tiles", "test"} and list(info["val"]["disasters"]) == val
+    # without diag_tile_val the val tiles go back to training (previous behaviour)
+    plain = make_datasets(str(shards), test, 0.25, 0, val_disasters=val)
+    assert "val_tiles" not in plain and len(plain["train"]) == len(new["train"]) + len(new["val_tiles"])
+    with pytest.raises(ValueError):
+        make_datasets(str(shards), test, 0.25, 0, val_disasters=test)
+    with pytest.raises(ValueError):
+        make_datasets(str(shards), test, 0.25, 0, val_disasters=["no-such-disaster"])
+
+
+def _dih(t, c):
+    if c & 1:
+        t = t.flip(-1)
+    if c & 2:
+        t = t.flip(-2)
+    return torch.rot90(t, c >> 2, dims=(-2, -1)) if c >> 2 else t
+
+
+@pytest.mark.parametrize("use_mask", [False, True])
+def test_fast_batches_match_the_dataset(tmp_path, use_mask):
+    from xbd_damage.batches import FastBatches
+    from xbd_damage.datasets import make_datasets
+
+    shards = _mval_shards(tmp_path, mask=use_mask)
+    ds = make_datasets(str(shards), ["synth-disaster-d"], 0.25, 0, use_mask=use_mask)
+    dev = torch.device("cpu")
+    # no augmentation, no shuffling: identical to the per-item dataset, in the same order
+    ref = [ds["test"][i] for i in range(len(ds["test"]))]
+    got = list(FastBatches(ds["test"], 7, False, dev))
+    pre = torch.cat([g[0] for g in got])
+    post = torch.cat([g[1] for g in got])
+    y = torch.cat([g[2] for g in got])
+    assert torch.allclose(pre, torch.stack([r[0] for r in ref]), atol=1e-6)
+    assert torch.allclose(post, torch.stack([r[1] for r in ref]), atol=1e-6)
+    assert y.tolist() == [r[2] for r in ref] and y.dtype == torch.int64
+    assert len(FastBatches(ds["test"], 7, False, dev)) == len(got)
+    # augmentation: every building is a flip/rotation of itself, the same one for pre, post and mask
+    items = [ds["train"][i] for i in range(len(ds["train"]))]
+    torch.manual_seed(0)
+    seen = 0
+    for p, q, yy in FastBatches(ds["train"], 16, True, dev):
+        assert p.shape[1] == (4 if use_mask else 3)
+        for i in range(len(yy)):
+            ok = any(torch.allclose(_dih(a, c), p[i], atol=1e-5) and torch.allclose(_dih(b, c), q[i], atol=1e-5)
+                     for a, b, _ in items for c in range(16))
+            assert ok, "augmented sample is not a flip/rotation of a building"
+            seen += 1
+    assert seen == len(ds["train"])
+
+
+def test_train_end_to_end_with_val_disaster(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+
+    shards = _mval_shards(tmp_path, mask=True)
+    out = tmp_path / "run"
+    cmd = [sys.executable, "-m", "xbd_damage.train", "--shards", str(shards), "--model", "siamese", "--mask",
+           "--no-pretrained", "--epochs", "2", "--max-steps", "3", "--batch-size", "8", "--workers", "0",
+           "--test-disasters", "synth-disaster-d", "--val-disasters", "synth-disaster-b", "--diag-tile-val",
+           "--val-frac", "0.25", "--resume", "--out", str(out)]
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "PYTHONPATH": "src"})
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
+    res = json.loads((out / "results.json").read_text())
+    assert res["selection"] == "val disasters: synth-disaster-b"
+    assert "synth-disaster-b" not in res["split_info"]["train"]["disasters"]
+    assert "val_tiles" in res and "test_tile_selected" in res and res["best_epoch_tiles"] >= 1
+    assert len(res["epochs_log"]) == 2 and (out / "best_tiles.pt").exists() and not (out / "last.pt").exists()
+    header = (out / "train_log.csv").read_text().splitlines()[0]
+    assert "val_tiles_macro_f1" in header and "data_wait_share" in header

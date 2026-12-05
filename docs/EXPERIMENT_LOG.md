@@ -642,3 +642,11 @@ the names are `siamese_mask96_*` / `siamese_c96_*` and the crops column is 96.
 | siamese_c128_fires_s2 | 128 | no | | | |
 
 Size x crowding breakdown: `reports/results/footprint_{michael,fires}.md`.
+
+## R26: validation on hurricane-matthew (queue `pc`, not run yet)
+
+Protocol fixed on 5 Dec 2026 before any run (TECHNICAL_NOTES Section 29): matthew = validation
+disaster for every decision, never trained on; old val tiles kept out of training and only recorded.
+Runs: `<model>_mval_<setting>_s<seed>` (18), `siamese_mval_{mask96,c96}_<setting>_s<seed>` (12),
+`{post_only,siamese}_michael_nofloods_s{1,2}` (old setup, 4). Results are pushed per run to
+`reports/runs/<run>/` on the matthew-val branch; the summary is `reports/results/val_protocol.md`.
