@@ -1330,3 +1330,110 @@ crops, `--mmap-dir` reads them through memory-mapped files.
 **PC.** scripts/pc/ holds the one-click setup for the training PC (SETUP.bat: Git, Python, CUDA
 PyTorch, tests, smoke runs) and START_FIRST_RUN.bat / START_TRAINING.bat (the queue, results pushed to
 the matthew-val branch after every run). docs/PC_SETUP.md has the steps.
+
+**First run (5 Dec, `siamese_mval_michael_s0`, run log R26).** The pipeline works: 87 s per epoch on
+the RTX 3060, GPU about 90% busy, 9% of the time waiting for data. But it shows a weak point of
+matthew for the michael setting. Matthew holds most of the minor-damage examples, so without it
+the training set keeps only 1,565 minor buildings (2.7%). The model then almost never predicts
+minor (3 of matthew's 4,950, 6 of michael's 2,288), minor F1 is about 0 on both, and matthew
+macro-F1 stays flat between 0.21 and 0.25 over all 10 epochs. Matthew picked epoch 1 (michael test
+0.288), the tiles would have picked epoch 8 (0.302). With a curve that flat, the epoch choice is
+mostly noise. The fires setting keeps michael's minor buildings in training, so it should suffer
+less. How we handle this is decided on the validation side only (nothing here was chosen on test).
+
+**Results, 18 matthew runs (6 Dec, run log R26, `reports/results/val_protocol.md`).** Test macro-F1
+with the epoch matthew picked, mean ± sd over 3 seeds:
+
+| model | michael | old (tiles, matthew in training) | fires | old |
+|---|---|---|---|---|
+| post_only | 0.315 ± 0.053 | 0.362 ± 0.017 | 0.280 ± 0.030 | 0.359 ± 0.023 |
+| early | 0.300 ± 0.010 | 0.373 ± 0.015 | 0.345 ± 0.002 | 0.371 ± 0.019 |
+| siamese | 0.290 ± 0.016 | 0.359 ± 0.011 | 0.359 ± 0.040 | 0.407 ± 0.006 |
+
+What we take from it:
+
+The one-line version for the report: **matthew gives a realistic estimate of performance on an
+unseen disaster, but it does not choose models or epochs better than the tiles.**
+
+- **Matthew fixed the level.** The tiles still say 0.65 to 0.69 while the test is 0.28 to 0.36, a gap
+  of about 0.35. Matthew is always a bit below the test, by 0.00 to 0.08: on michael by 0.05 to 0.07,
+  on the fires by 0.00 (post_only) to 0.08 (siamese, 0.280 vs 0.359). So for "how well does this work
+  on a disaster we never saw", matthew is close and the tiles are far off.
+- **Matthew did not fix model selection.** Over the 9 runs per setting, Spearman between matthew val
+  and test is -0.67 on michael, so it ranked the runs roughly backwards, and +0.17 on the fires (tiles:
+  -0.80 and +0.22). Inside the same runs, the epoch the tiles would have picked scores higher on test
+  in both settings (5 of 9 runs on michael, 6 of 9 on the fires, mean +0.015 and +0.013). We should not
+  claim matthew picks better models or epochs.
+- **On michael, matthew's score mostly measures minor damage.** Matthew is 49.5% minor (4,950 of
+  10,000). Without matthew in training the model almost never predicts minor (matthew minor F1 0.016 to
+  0.039), so matthew's macro-F1 sits flat around 0.24 and its epoch choice is noise: 3 of the 9 michael
+  runs, one per model, picked epoch 1. post_only seed 0 stopped at epoch 1 and scored 0.255 on test,
+  which is where post_only's 0.053 sd comes from (the other two seeds: 0.341 and 0.349).
+- **On the fires, the model was picked on a wind hurricane.** Matthew's class mix rewards being good at
+  minor damage, but the fire test is mostly no damage vs destroyed (147 minor buildings out of 20,000).
+  early's lead over siamese on matthew comes mostly from minor F1 (0.306 vs 0.200); on the fire test
+  siamese wins through destroyed (0.640 vs 0.573). That likely explains why the rule chose early.
+- **Most of the drop from the old numbers is the missing training data, not the epoch rule.** Even
+  with the tiles' epoch, the new runs score 0.02 to 0.07 below the old ones. Matthew is the biggest
+  hurricane with minor damage, so on michael the model loses most of its minor examples (see the first
+  run above). On the fires the drop is smaller for early (0.345 vs 0.371) and bigger for post_only.
+- **Ranking changed.** On michael matthew can't separate the models (0.238 to 0.244) and the test
+  order is post_only > early > siamese, but post_only's sd is 0.053, so this is not a real ranking.
+  On the fires matthew picks early (0.316 vs 0.28); on test siamese is 0.014 higher but with sd 0.040,
+  while early is very stable (sd 0.002).
+- **Final model, by the rule we fixed before the results:** michael post_only, refit 8 epochs (median
+  of 1, 9, 8); fires early, refit 6 epochs (median of 7, 4, 6). The michael pick is **a tie, not a
+  choice**: siamese 0.244 and post_only 0.243 on matthew, 0.001 apart on a flat score, and the rule's
+  tie-break took the cheaper model. Refit run on 6 Dec, results below.
+- **3-class view** (no damage / damaged / destroyed): michael 0.39 to 0.44, fires 0.38 to 0.48. The
+  fires test has only 147 minor and 95 major buildings (15,761 no damage, 3,997 destroyed), so the
+  4-class macro-F1 there leans a lot on two tiny classes.
+
+**No-floods test, now 3 seeds (Section 24 setup, `reports/results/nofloods_seeds.md`).** Macro-F1 does
+not move: post_only -0.003, siamese +0.009, both inside the seed spread and the ensemble CIs include 0.
+Major-damage F1, which is what the flood explanation is about, behaves differently per model:
+
+| model | major F1 with floods | without | per-seed diff [95% CI] |
+|---|---|---|---|
+| siamese | 0.111 ± 0.045 | 0.179 ± 0.013 | +0.063 [+0.028, +0.095], +0.115 [+0.085, +0.147], +0.025 [-0.014, +0.065] |
+| post_only | 0.130 ± 0.060 | 0.144 ± 0.028 | +0.031 [+0.002, +0.060], +0.076 [+0.043, +0.116], -0.065 [-0.093, -0.037] |
+
+So the hypothesis holds partly, for siamese only: without the floods its major F1 goes up in every
+seed (CI excludes 0 in 2 of 3), and the seed-to-seed spread shrinks a lot. But it pays for it in minor
+(-0.034), so macro-F1 stays the same. The prediction counts show why: without the floods siamese
+predicts major more often (284 to 420, 177 to 369 and 255 to 295 buildings per seed), which helps
+major F1 and costs minor. For post_only the effect flips sign between seeds. Our reading:
+the floods do confuse the change-aware model about what major damage looks like, but they are not the
+main reason the macro-F1 is low on michael.
+
+**Final refit (6 Dec, run log R27, `reports/results/final_{michael,fires}.md`).** The chosen model on
+all training disasters with matthew back in, the epoch count fixed on matthew, the last epoch kept
+(`--select-last`), seeds 0 to 2. The val tiles stay out of training and are only logged, so nothing
+here was picked on any score.
+
+| setting | final model | test macro-F1 | 3 classes | F1 no / minor / major / destroyed | ensemble | ECE (ens.) |
+|---|---|---|---|---|---|---|
+| michael | post_only, 8 epochs | 0.357 ± 0.018 | 0.465 ± 0.021 | 0.754 / 0.244 / 0.113 / 0.317 | 0.362 | 0.178 |
+| fires | early, 6 epochs | 0.380 ± 0.015 | 0.507 ± 0.019 | 0.848 / 0.013 / 0.033 / 0.625 | 0.392 | 0.044 |
+
+- **Putting matthew back is worth it.** Against the matthew-validated runs of the same model, the ensembles
+  gain +0.034 [+0.017, +0.050] on michael (minor F1 goes from 0.087 to 0.244) and +0.024 [+0.017,
+  +0.030] on the fires.
+- **The final numbers land where the old tile-selected ones were.** michael -0.001 [-0.011, +0.009]
+  against the old post_only; fires +0.010 [+0.006, +0.015] against the old early, but per seed that is
+  +0.032, -0.018, +0.014, so it's inside the seed spread and we don't count it as a gain. So the old
+  numbers were not inflated by how we picked epochs, but now nothing in the pipeline touched the test.
+- **What the fixed rule cost us.** On the fires the old siamese scored 0.407 on test and the final early
+  model 0.380. Matthew preferred early, and we stuck with that on purpose, because switching to siamese
+  now would mean choosing on the test. We report it as is. Most likely cause: matthew rewards minor
+  damage, which the fire test barely has (see above).
+- **The final michael model is badly calibrated.** ECE 0.178 for the 3-seed ensemble, against 0.104
+  for the matthew-validated post_only (the old tile-selected one was 0.173). The fires model is fine
+  (0.044).
+- **Fires minor and major are still near 0** (0.013 and 0.033, with only 147 and 95 test buildings), which
+  is why the 3-class view matters there. Better minor/major handling is future work.
+- **Not in the final model: the hazard context.** Its fires result (0.417) uses the final NIFC fire
+  perimeters, which are close to "where it burned", so it's a possible label leak and not just an
+  untested choice. On top of that it was kept after looking at test numbers. In the report it goes in
+  as exploratory, with the leak warning next to the number. ResNet-50 (0.392, one seed) is in the same
+  spot without the leak issue: kept after looking at test, never validated on matthew.

@@ -218,3 +218,11 @@ def test_train_end_to_end_with_val_disaster(tmp_path):
     assert len(res["epochs_log"]) == 2 and (out / "best_tiles.pt").exists() and not (out / "last.pt").exists()
     header = (out / "train_log.csv").read_text().splitlines()[0]
     assert "val_tiles_macro_f1" in header and "data_wait_share" in header
+
+    # the mask check loads the run, reproduces its test score and scores it again with the mask zeroed
+    from xbd_damage.mask_check import check_run, to_markdown
+
+    chk = check_run(out, str(shards), torch.device("cuda" if torch.cuda.is_available() else "cpu"))
+    assert abs(chk["normal"]["macro_f1"] - res["test"]["macro_f1"]) < 0.05  # 3 training steps: near-ties possible
+    assert chk["n_test"] == res["test"]["n"] and 0.0 <= chk["no_mask"]["changed_predictions"] <= 1.0
+    assert "macro_f1_3class" in chk["no_mask"] and "| run |" in to_markdown([chk])

@@ -643,10 +643,73 @@ the names are `siamese_mask96_*` / `siamese_c96_*` and the crops column is 96.
 
 Size x crowding breakdown: `reports/results/footprint_{michael,fires}.md`.
 
-## R26: validation on hurricane-matthew (queue `pc`, not run yet)
+## R26: validation on hurricane-matthew (queue `pc`, started 5 Dec 2026 on the RTX 3060 laptop)
 
 Protocol fixed on 5 Dec 2026 before any run (TECHNICAL_NOTES Section 29): matthew = validation
 disaster for every decision, never trained on; old val tiles kept out of training and only recorded.
 Runs: `<model>_mval_<setting>_s<seed>` (18), `siamese_mval_{mask96,c96}_<setting>_s<seed>` (12),
-`{post_only,siamese}_michael_nofloods_s{1,2}` (old setup, 4). Results are pushed per run to
-`reports/runs/<run>/` on the matthew-val branch; the summary is `reports/results/val_protocol.md`.
+`{post_only,siamese}_michael_nofloods_s{1,2}` (old setup, 4). Results are copied per run to
+`reports/runs/<run>/` (`run_queue.ps1 -CopyResults`, no git; we commit them by hand after looking at
+them); the summary is `reports/results/val_protocol.md`.
+
+Which machine runs what: the RTX 3060 laptop (Karim H.) runs `first`, `mval`, `nofloods_seeds` and
+later `refit`; Karim Z.'s RTX 3050 Ti laptop runs `mval_mask` (it has the 96 px mask crops).
+
+**First run, `siamese_mval_michael_s0` (queue `first`, 5 Dec 23:17).** Works end to end: 87 s per epoch,
+GPU 87 to 92% busy, about 9% of the time waiting for data (FastBatches), 13.4 min of training. Split
+as intended: train 58,797 buildings (no matthew, no michael, no val tiles), matthew 10,000, michael
+10,000, val tiles 6,476.
+
+| epoch chosen by | epoch | matthew val | tile val | michael test | test, 3 classes |
+|---|---|---|---|---|---|
+| matthew (official) | 1 | 0.246 | | 0.288 | 0.389 |
+| tiles (recorded only) | 8 | | 0.681 | 0.302 | |
+| old run `siamese_michael_s0` (matthew in training) | | | | 0.358 | |
+
+What stands out: without matthew the michael training set keeps only 1,565 minor-damage buildings
+(2.7%, loss weight 1.74). The model almost never predicts minor: 3 of matthew's 4,950 and 6 of
+michael's 2,288 minor buildings. Minor F1 is about 0 on both, so matthew macro-F1 stays between 0.21
+and 0.25 for all 10 epochs and the chosen epoch (1) is close to noise. TECHNICAL_NOTES Section 29.
+
+**Overnight queue (5 to 6 Dec, 23:17 to 03:50, RTX 3060).** All 22 runs finished with exit 0 and are
+copied to `reports/runs/`. mval: 10 to 17 min per run, GPU 77 to 88% busy. No-floods seeds (torch
+loader like seed 0): 12 to 16 min, GPU 40 to 58%.
+
+| model | michael test (matthew's epoch) | test if tiles chose | old test | fires test (matthew's epoch) | test if tiles chose | old test |
+|---|---|---|---|---|---|---|
+| post_only | 0.315 ± 0.053 | 0.340 ± 0.010 | 0.362 ± 0.017 | 0.280 ± 0.030 | 0.289 ± 0.023 | 0.359 ± 0.023 |
+| early | 0.300 ± 0.010 | 0.307 ± 0.011 | 0.373 ± 0.015 | 0.345 ± 0.002 | 0.351 ± 0.014 | 0.371 ± 0.019 |
+| siamese | 0.290 ± 0.016 | 0.303 ± 0.007 | 0.359 ± 0.011 | 0.359 ± 0.040 | 0.383 ± 0.010 | 0.407 ± 0.006 |
+
+matthew val: michael 0.238 to 0.244 for all three models, fires early 0.316 vs 0.28 for the other two.
+Tile val (recorded) 0.65 to 0.69 everywhere. Final model by the fixed rule: michael post_only, 8 epochs
+(a tie: siamese 0.244, post_only 0.243 on matthew, the rule takes the cheaper one); fires early, 6 epochs. Full tables:
+`reports/results/val_protocol.md`.
+
+No-floods seeds 1 and 2: `post_only_michael_nofloods_s1/s2` 0.363 / 0.336, `siamese_michael_nofloods_s1/s2`
+0.361 / 0.373. Over 3 seeds: `reports/results/nofloods_michael.md` (aggregate) and
+`reports/results/nofloods_seeds.md` (`scripts/nofloods_major_f1.py`, per-seed paired bootstrap on
+macro-F1 and major-damage F1).
+
+Code fixes on 6 Dec: `val_protocol` gave the refit epochs pooled over both settings, but the rule says
+median over the 3 seeds of one setting; it now gives them per setting and applies the model rule itself
+(`pick_final`, with a test). 65 tests pass.
+
+## R27: final refit (queue `refit`, 6 Dec 2026, 10:49 to 11:36, RTX 3060)
+
+The models the rule picked in R26, trained on all training disasters with matthew included, the last
+epoch kept, seeds 0 to 2, results copied to `reports/runs/` (`-CopyResults`, no git):
+
+```
+run_queue.ps1 -Set refit -RefitModel post_only -RefitEpochs 8 -RefitSettings michael -CopyResults
+run_queue.ps1 -Set refit -RefitModel early -RefitEpochs 6 -RefitSettings fires -CopyResults
+```
+
+| run | test macro-F1 | tile val at the last epoch (logged only) | time |
+|---|---|---|---|
+| final_post_only_michael_s0 / s1 / s2 | 0.345 / 0.378 / 0.350 | 0.801 / 0.724 / 0.739 | 10.1 / 8.8 / 8.7 min |
+| final_early_fires_s0 / s1 / s2 | 0.380 / 0.365 / 0.395 | 0.725 / 0.665 / 0.716 | 6.3 / 6.3 / 6.5 min |
+
+Means: michael 0.357 ± 0.018, fires 0.380 ± 0.015. Comparison with the old and the matthew runs
+(`xbd_damage.aggregate`): `reports/results/final_michael.md` and `final_fires.md`. TECHNICAL_NOTES
+Section 29.

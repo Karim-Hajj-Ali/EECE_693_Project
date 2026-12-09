@@ -1,0 +1,1049 @@
+{
+ "settings": {
+  "michael": {
+   "per_model": {
+    "post_only": {
+     "seeds_new": 3,
+     "seeds_old": 3,
+     "val_matthew": [
+      0.24924995595715582,
+      0.24568052923916117,
+      0.23357128832326174
+     ],
+     "val_tiles": [
+      0.6822335053439883,
+      0.6767996165482221,
+      0.6759372834348827
+     ],
+     "test": [
+      0.2545222164325693,
+      0.34127978514782664,
+      0.34937304982403794
+     ],
+     "test_3class": [
+      0.40698258320885333,
+      0.452722998921742,
+      0.457411612506919
+     ],
+     "test_tile_selected": [
+      0.3297263435746947,
+      0.34127978514782664,
+      0.34937304982403794
+     ],
+     "epochs": [
+      1.0,
+      9.0,
+      8.0
+     ],
+     "epochs_tiles": [
+      10.0,
+      9.0,
+      8.0
+     ],
+     "old_val_tiles": [
+      0.7945495341384141,
+      0.7351792137847082,
+      0.757262732578108
+     ],
+     "old_test": [
+      0.3795478984750703,
+      0.3448871972483935,
+      0.3604926249050382
+     ]
+    },
+    "early": {
+     "seeds_new": 3,
+     "seeds_old": 3,
+     "val_matthew": [
+      0.23887314819590727,
+      0.2382374628371651,
+      0.2361240429050856
+     ],
+     "val_tiles": [
+      0.6799871092262724,
+      0.6732594467989217,
+      0.6991110091488948
+     ],
+     "test": [
+      0.2878587755293839,
+      0.30757020683412695,
+      0.30354820558897133
+     ],
+     "test_3class": [
+      0.38496681126900195,
+      0.43216833840108454,
+      0.4078901270433562
+     ],
+     "test_tile_selected": [
+      0.3117991279520377,
+      0.31441583975100823,
+      0.2939737620040336
+     ],
+     "epochs": [
+      7.0,
+      1.0,
+      8.0
+     ],
+     "epochs_tiles": [
+      10.0,
+      10.0,
+      7.0
+     ],
+     "old_val_tiles": [
+      0.803555430171852,
+      0.7439078565058981,
+      0.7843200357775001
+     ],
+     "old_test": [
+      0.36152999970683913,
+      0.3677800246245889,
+      0.3905922906636847
+     ]
+    },
+    "siamese": {
+     "seeds_new": 3,
+     "seeds_old": 3,
+     "val_matthew": [
+      0.2464060316916311,
+      0.23987080911269862,
+      0.24600919406659533
+     ],
+     "val_tiles": [
+      0.6806083426755754,
+      0.6796826448971784,
+      0.7056746279248668
+     ],
+     "test": [
+      0.2882172529692099,
+      0.3067864017509463,
+      0.2757654628371942
+     ],
+     "test_3class": [
+      0.38921338215744133,
+      0.40825272477390673,
+      0.3706111499098715
+     ],
+     "test_tile_selected": [
+      0.302235030085049,
+      0.2970366233350119,
+      0.3099569687177578
+     ],
+     "epochs": [
+      1.0,
+      7.0,
+      2.0
+     ],
+     "epochs_tiles": [
+      8.0,
+      6.0,
+      10.0
+     ],
+     "old_val_tiles": [
+      0.8034464457210171,
+      0.7393153674047916,
+      0.7930684468175945
+     ],
+     "old_test": [
+      0.3578547730185542,
+      0.34856581481174365,
+      0.3710631020274615
+     ]
+    }
+   },
+   "test_support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "ranking": {
+    "test": "post_only (0.315) > early (0.300) > siamese (0.290)",
+    "matthew_val": "siamese (0.244) > post_only (0.243) > early (0.238)",
+    "tile_val": "siamese (0.689) > early (0.684) > post_only (0.678)"
+   },
+   "ranking_agrees_with_test": {
+    "matthew_val": false,
+    "tile_val": false
+   },
+   "ranking_old": {
+    "test": "early (0.373) > post_only (0.362) > siamese (0.359)",
+    "tile_val": "siamese (0.779) > early (0.777) > post_only (0.762)"
+   },
+   "run_level_spearman": {
+    "n_runs": 9,
+    "matthew_val_vs_test": -0.6666666666666667,
+    "tile_val_vs_test": -0.7999999999999999
+   },
+   "run_level_spearman_old": {
+    "n_runs": 9,
+    "tile_val_vs_test": 0.43333333333333335
+   },
+   "epoch_choice": {
+    "n_runs": 9,
+    "same_epoch": 2,
+    "matthew_better": 2,
+    "tiles_better": 5,
+    "mean_test_gain_matthew_minus_tiles": -0.014986130386354558
+   }
+  },
+  "fires": {
+   "per_model": {
+    "post_only": {
+     "seeds_new": 3,
+     "seeds_old": 3,
+     "val_matthew": [
+      0.28509857533549965,
+      0.2655213161460821,
+      0.28566151623047586
+     ],
+     "val_tiles": [
+      0.6570953685168709,
+      0.6403762663224138,
+      0.6701403526068097
+     ],
+     "test": [
+      0.31194798566099824,
+      0.2525993471275434,
+      0.2740274382366887
+     ],
+     "test_3class": [
+      0.4189931953236259,
+      0.3370594806482983,
+      0.3677609083120675
+     ],
+     "test_tile_selected": [
+      0.3157329835540823,
+      0.27886057778610956,
+      0.27327968749613846
+     ],
+     "epochs": [
+      4.0,
+      1.0,
+      2.0
+     ],
+     "epochs_tiles": [
+      7.0,
+      10.0,
+      5.0
+     ],
+     "old_val_tiles": [
+      0.7276987292315156,
+      0.6811714880364921,
+      0.6972992058344094
+     ],
+     "old_test": [
+      0.33916885333596913,
+      0.3547587529108278,
+      0.38424684772626205
+     ]
+    },
+    "early": {
+     "seeds_new": 3,
+     "seeds_old": 3,
+     "val_matthew": [
+      0.32209975808828617,
+      0.3040348469972214,
+      0.32038102134199387
+     ],
+     "val_tiles": [
+      0.6378578004445955,
+      0.6423785430304769,
+      0.6760308127847775
+     ],
+     "test": [
+      0.3480948950637691,
+      0.3439041425927239,
+      0.3438653799911855
+     ],
+     "test_3class": [
+      0.4683380858969421,
+      0.45992210622904833,
+      0.45799582432036146
+     ],
+     "test_tile_selected": [
+      0.35307276555968936,
+      0.33585354254376876,
+      0.3628728028354632
+     ],
+     "epochs": [
+      7.0,
+      4.0,
+      6.0
+     ],
+     "epochs_tiles": [
+      10.0,
+      10.0,
+      10.0
+     ],
+     "old_val_tiles": [
+      0.7287003767831216,
+      0.6752893729776974,
+      0.7209348365849104
+     ],
+     "old_test": [
+      0.3485941119339099,
+      0.3829884362478712,
+      0.3807081780001027
+     ]
+    },
+    "siamese": {
+     "seeds_new": 3,
+     "seeds_old": 3,
+     "val_matthew": [
+      0.2953412930541631,
+      0.274392592080547,
+      0.2715392566046433
+     ],
+     "val_tiles": [
+      0.6546221830738548,
+      0.6619238212420333,
+      0.6893273913701112
+     ],
+     "test": [
+      0.32046293553695426,
+      0.40032364540271614,
+      0.3565345621013495
+     ],
+     "test_3class": [
+      0.43051656550725587,
+      0.5362819619348261,
+      0.4776889206638279
+     ],
+     "test_tile_selected": [
+      0.3841176029912984,
+      0.3733366307315066,
+      0.3924170831640084
+     ],
+     "epochs": [
+      3.0,
+      6.0,
+      4.0
+     ],
+     "epochs_tiles": [
+      9.0,
+      10.0,
+      8.0
+     ],
+     "old_val_tiles": [
+      0.7343831946312035,
+      0.6904692172545391,
+      0.7327813457297285
+     ],
+     "old_test": [
+      0.4033911079728308,
+      0.41433687699487753,
+      0.4042621122564245
+     ]
+    }
+   },
+   "test_support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "ranking": {
+    "test": "siamese (0.359) > early (0.345) > post_only (0.280)",
+    "matthew_val": "early (0.316) > siamese (0.280) > post_only (0.279)",
+    "tile_val": "siamese (0.669) > post_only (0.656) > early (0.652)"
+   },
+   "ranking_agrees_with_test": {
+    "matthew_val": false,
+    "tile_val": false
+   },
+   "ranking_old": {
+    "test": "siamese (0.407) > early (0.371) > post_only (0.359)",
+    "tile_val": "siamese (0.719) > early (0.708) > post_only (0.702)"
+   },
+   "run_level_spearman": {
+    "n_runs": 9,
+    "matthew_val_vs_test": 0.16666666666666669,
+    "tile_val_vs_test": 0.21666666666666667
+   },
+   "run_level_spearman_old": {
+    "n_runs": 9,
+    "tile_val_vs_test": 0.06666666666666667
+   },
+   "epoch_choice": {
+    "n_runs": 9,
+    "same_epoch": 0,
+    "matthew_better": 3,
+    "tiles_better": 6,
+    "mean_test_gain_matthew_minus_tiles": -0.0130870383275707
+   }
+  }
+ },
+ "nofloods": {
+  "post_only": {
+   "nofloods_test": {
+    "0": 0.37790392306802806,
+    "1": 0.36273332881055687,
+    "2": 0.33603584519503243
+   },
+   "with_floods_test": {
+    "0": 0.3795478984750703,
+    "1": 0.3448871972483935,
+    "2": 0.3604926249050382
+   },
+   "per_seed_diff": {
+    "0": -0.001643975407042253,
+    "1": 0.01784613156216336,
+    "2": -0.02445677971000576
+   },
+   "mean_diff": -0.0027515411849615514
+  },
+  "siamese": {
+   "nofloods_test": {
+    "0": 0.370052656643927,
+    "1": 0.3611246890300052,
+    "2": 0.37317274011357454
+   },
+   "with_floods_test": {
+    "0": 0.3578547730185542,
+    "1": 0.34856581481174365,
+    "2": 0.3710631020274615
+   },
+   "per_seed_diff": {
+    "0": 0.01219788362537283,
+    "1": 0.012558874218261573,
+    "2": 0.0021096380861130304
+   },
+   "mean_diff": 0.008955465309915811
+  }
+ },
+ "refit": {
+  "michael": {
+   "epochs": {
+    "early": {
+     "chosen_epochs": [
+      7,
+      1,
+      8
+     ],
+     "median": 7.0
+    },
+    "post_only": {
+     "chosen_epochs": [
+      1,
+      9,
+      8
+     ],
+     "median": 8.0
+    },
+    "siamese": {
+     "chosen_epochs": [
+      1,
+      7,
+      2
+     ],
+     "median": 2.0
+    }
+   },
+   "matthew_val": {
+    "early": {
+     "mean": 0.23774488464605267,
+     "sd": 0.0014392254621064886,
+     "seeds": 3
+    },
+    "post_only": {
+     "mean": 0.24283392450652622,
+     "sd": 0.008217817445734856,
+     "seeds": 3
+    },
+    "siamese": {
+     "mean": 0.24409534495697502,
+     "sd": 0.0036639319521305385,
+     "seeds": 3
+    }
+   },
+   "best": "siamese",
+   "within_one_sd": [
+    "post_only",
+    "siamese"
+   ],
+   "choice": "post_only",
+   "refit_epochs": 8
+  },
+  "fires": {
+   "epochs": {
+    "early": {
+     "chosen_epochs": [
+      7,
+      4,
+      6
+     ],
+     "median": 6.0
+    },
+    "post_only": {
+     "chosen_epochs": [
+      4,
+      1,
+      2
+     ],
+     "median": 2.0
+    },
+    "siamese": {
+     "chosen_epochs": [
+      3,
+      6,
+      4
+     ],
+     "median": 4.0
+    }
+   },
+   "matthew_val": {
+    "early": {
+     "mean": 0.31550520880916716,
+     "sd": 0.00997072786076681,
+     "seeds": 3
+    },
+    "post_only": {
+     "mean": 0.27876046923735254,
+     "sd": 0.011468897355168059,
+     "seeds": 3
+    },
+    "siamese": {
+     "mean": 0.28042438057978447,
+     "sd": 0.012996964613351756,
+     "seeds": 3
+    }
+   },
+   "best": "early",
+   "within_one_sd": [
+    "early"
+   ],
+   "choice": "early",
+   "refit_epochs": 6
+  }
+ },
+ "runs": [
+  {
+   "run": "early_mval_fires_s0",
+   "test": 0.3480948950637691,
+   "val": 0.32209975808828617,
+   "val_tiles": 0.6378578004445955,
+   "epoch": 7.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.35307276555968936,
+   "minutes": 7.164689099788665,
+   "gpu_util": 78.48482142857142,
+   "test_3class": 0.4683380858969421,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "early",
+   "setting": "fires",
+   "seed": 0
+  },
+  {
+   "run": "early_mval_fires_s1",
+   "test": 0.3439041425927239,
+   "val": 0.3040348469972214,
+   "val_tiles": 0.6423785430304769,
+   "epoch": 4.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.33585354254376876,
+   "minutes": 7.255372552076976,
+   "gpu_util": 79.47767857142858,
+   "test_3class": 0.45992210622904833,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "early",
+   "setting": "fires",
+   "seed": 1
+  },
+  {
+   "run": "early_mval_fires_s2",
+   "test": 0.3438653799911855,
+   "val": 0.32038102134199387,
+   "val_tiles": 0.6760308127847775,
+   "epoch": 6.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.3628728028354632,
+   "minutes": 7.336537933349609,
+   "gpu_util": 76.50021008403361,
+   "test_3class": 0.45799582432036146,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "early",
+   "setting": "fires",
+   "seed": 2
+  },
+  {
+   "run": "early_mval_michael_s0",
+   "test": 0.2878587755293839,
+   "val": 0.23887314819590727,
+   "val_tiles": 0.6799871092262724,
+   "epoch": 7.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.3117991279520377,
+   "minutes": 8.49534467458725,
+   "gpu_util": 78.59888888888888,
+   "test_3class": 0.38496681126900195,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "early",
+   "setting": "michael",
+   "seed": 0
+  },
+  {
+   "run": "early_mval_michael_s1",
+   "test": 0.30757020683412695,
+   "val": 0.2382374628371651,
+   "val_tiles": 0.6732594467989217,
+   "epoch": 1.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.31441583975100823,
+   "minutes": 8.487588103612264,
+   "gpu_util": 80.01777777777777,
+   "test_3class": 0.43216833840108454,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "early",
+   "setting": "michael",
+   "seed": 1
+  },
+  {
+   "run": "early_mval_michael_s2",
+   "test": 0.30354820558897133,
+   "val": 0.2361240429050856,
+   "val_tiles": 0.6991110091488948,
+   "epoch": 8.0,
+   "epoch_tiles": 7.0,
+   "test_tile_selected": 0.2939737620040336,
+   "minutes": 8.606537675857544,
+   "gpu_util": 78.59333333333333,
+   "test_3class": 0.4078901270433562,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "early",
+   "setting": "michael",
+   "seed": 2
+  },
+  {
+   "run": "post_only_michael_nofloods_s0",
+   "test": 0.37790392306802806,
+   "val": 0.7407728785912239,
+   "val_tiles": NaN,
+   "epoch": NaN,
+   "epoch_tiles": NaN,
+   "test_tile_selected": NaN,
+   "minutes": 17.21105765104294,
+   "gpu_util": NaN,
+   "test_3class": 0.4838510035053756,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "nofloods",
+   "model": "post_only",
+   "setting": "michael",
+   "seed": 0
+  },
+  {
+   "run": "post_only_michael_nofloods_s1",
+   "test": 0.36273332881055687,
+   "val": 0.6481296049770402,
+   "val_tiles": NaN,
+   "epoch": 10.0,
+   "epoch_tiles": NaN,
+   "test_tile_selected": NaN,
+   "minutes": 10.255618556340535,
+   "gpu_util": 39.42530303030303,
+   "test_3class": 0.4650277654905264,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "nofloods",
+   "model": "post_only",
+   "setting": "michael",
+   "seed": 1
+  },
+  {
+   "run": "post_only_michael_nofloods_s2",
+   "test": 0.33603584519503243,
+   "val": 0.6741941265769547,
+   "val_tiles": NaN,
+   "epoch": 5.0,
+   "epoch_tiles": NaN,
+   "test_tile_selected": NaN,
+   "minutes": 10.037944531440735,
+   "gpu_util": 41.08030303030303,
+   "test_3class": 0.4288260491974059,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "nofloods",
+   "model": "post_only",
+   "setting": "michael",
+   "seed": 2
+  },
+  {
+   "run": "post_only_mval_fires_s0",
+   "test": 0.31194798566099824,
+   "val": 0.28509857533549965,
+   "val_tiles": 0.6570953685168709,
+   "epoch": 4.0,
+   "epoch_tiles": 7.0,
+   "test_tile_selected": 0.3157329835540823,
+   "minutes": 7.124090007940928,
+   "gpu_util": 78.93125,
+   "test_3class": 0.4189931953236259,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "post_only",
+   "setting": "fires",
+   "seed": 0
+  },
+  {
+   "run": "post_only_mval_fires_s1",
+   "test": 0.2525993471275434,
+   "val": 0.2655213161460821,
+   "val_tiles": 0.6403762663224138,
+   "epoch": 1.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.27886057778610956,
+   "minutes": 7.015074149767558,
+   "gpu_util": 76.96517857142857,
+   "test_3class": 0.3370594806482983,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "post_only",
+   "setting": "fires",
+   "seed": 1
+  },
+  {
+   "run": "post_only_mval_fires_s2",
+   "test": 0.2740274382366887,
+   "val": 0.28566151623047586,
+   "val_tiles": 0.6701403526068097,
+   "epoch": 2.0,
+   "epoch_tiles": 5.0,
+   "test_tile_selected": 0.27327968749613846,
+   "minutes": 7.231637493769328,
+   "gpu_util": 77.64747899159664,
+   "test_3class": 0.3677609083120675,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "post_only",
+   "setting": "fires",
+   "seed": 2
+  },
+  {
+   "run": "post_only_mval_michael_s0",
+   "test": 0.2545222164325693,
+   "val": 0.24924995595715582,
+   "val_tiles": 0.6822335053439883,
+   "epoch": 1.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.3297263435746947,
+   "minutes": 8.20272863705953,
+   "gpu_util": 77.80416666666666,
+   "test_3class": 0.40698258320885333,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "post_only",
+   "setting": "michael",
+   "seed": 0
+  },
+  {
+   "run": "post_only_mval_michael_s1",
+   "test": 0.34127978514782664,
+   "val": 0.24568052923916117,
+   "val_tiles": 0.6767996165482221,
+   "epoch": 9.0,
+   "epoch_tiles": 9.0,
+   "test_tile_selected": 0.34127978514782664,
+   "minutes": 8.357094319661458,
+   "gpu_util": 77.3613725490196,
+   "test_3class": 0.452722998921742,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "post_only",
+   "setting": "michael",
+   "seed": 1
+  },
+  {
+   "run": "post_only_mval_michael_s2",
+   "test": 0.34937304982403794,
+   "val": 0.23357128832326174,
+   "val_tiles": 0.6759372834348827,
+   "epoch": 8.0,
+   "epoch_tiles": 8.0,
+   "test_tile_selected": 0.34937304982403794,
+   "minutes": 8.388521587848663,
+   "gpu_util": 79.59934640522874,
+   "test_3class": 0.457411612506919,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "post_only",
+   "setting": "michael",
+   "seed": 2
+  },
+  {
+   "run": "siamese_michael_nofloods_s0",
+   "test": 0.370052656643927,
+   "val": 0.7369428796276334,
+   "val_tiles": NaN,
+   "epoch": NaN,
+   "epoch_tiles": NaN,
+   "test_tile_selected": NaN,
+   "minutes": 26.39440731604894,
+   "gpu_util": NaN,
+   "test_3class": 0.46678517662503266,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "nofloods",
+   "model": "siamese",
+   "setting": "michael",
+   "seed": 0
+  },
+  {
+   "run": "siamese_michael_nofloods_s1",
+   "test": 0.3611246890300052,
+   "val": 0.6632940578603288,
+   "val_tiles": NaN,
+   "epoch": 8.0,
+   "epoch_tiles": NaN,
+   "test_tile_selected": NaN,
+   "minutes": 13.675952092806499,
+   "gpu_util": 57.75333333333333,
+   "test_3class": 0.45464101774925497,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "nofloods",
+   "model": "siamese",
+   "setting": "michael",
+   "seed": 1
+  },
+  {
+   "run": "siamese_michael_nofloods_s2",
+   "test": 0.37317274011357454,
+   "val": 0.7038408332559805,
+   "val_tiles": NaN,
+   "epoch": 10.0,
+   "epoch_tiles": NaN,
+   "test_tile_selected": NaN,
+   "minutes": 13.48272738456726,
+   "gpu_util": 57.98708333333334,
+   "test_3class": 0.47444376394825954,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "nofloods",
+   "model": "siamese",
+   "setting": "michael",
+   "seed": 2
+  },
+  {
+   "run": "siamese_mval_fires_s0",
+   "test": 0.32046293553695426,
+   "val": 0.2953412930541631,
+   "val_tiles": 0.6546221830738548,
+   "epoch": 3.0,
+   "epoch_tiles": 9.0,
+   "test_tile_selected": 0.3841176029912984,
+   "minutes": 11.426194536685944,
+   "gpu_util": 86.84276556776558,
+   "test_3class": 0.43051656550725587,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "siamese",
+   "setting": "fires",
+   "seed": 0
+  },
+  {
+   "run": "siamese_mval_fires_s1",
+   "test": 0.40032364540271614,
+   "val": 0.274392592080547,
+   "val_tiles": 0.6619238212420333,
+   "epoch": 6.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.3733366307315066,
+   "minutes": 11.43710385163625,
+   "gpu_util": 86.54972527472528,
+   "test_3class": 0.5362819619348261,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "siamese",
+   "setting": "fires",
+   "seed": 1
+  },
+  {
+   "run": "siamese_mval_fires_s2",
+   "test": 0.3565345621013495,
+   "val": 0.2715392566046433,
+   "val_tiles": 0.6893273913701112,
+   "epoch": 4.0,
+   "epoch_tiles": 8.0,
+   "test_tile_selected": 0.3924170831640084,
+   "minutes": 11.44034796555837,
+   "gpu_util": 87.12417582417582,
+   "test_3class": 0.4776889206638279,
+   "support": {
+    "no-damage": 15761,
+    "minor-damage": 147,
+    "major-damage": 95,
+    "destroyed": 3997
+   },
+   "kind": "mval",
+   "model": "siamese",
+   "setting": "fires",
+   "seed": 2
+  },
+  {
+   "run": "siamese_mval_michael_s0",
+   "test": 0.2882172529692099,
+   "val": 0.2464060316916311,
+   "val_tiles": 0.6806083426755754,
+   "epoch": 1.0,
+   "epoch_tiles": 8.0,
+   "test_tile_selected": 0.302235030085049,
+   "minutes": 13.376209541161854,
+   "gpu_util": 86.70333333333335,
+   "test_3class": 0.38921338215744133,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "siamese",
+   "setting": "michael",
+   "seed": 0
+  },
+  {
+   "run": "siamese_mval_michael_s1",
+   "test": 0.3067864017509463,
+   "val": 0.23987080911269862,
+   "val_tiles": 0.6796826448971784,
+   "epoch": 7.0,
+   "epoch_tiles": 6.0,
+   "test_tile_selected": 0.2970366233350119,
+   "minutes": 13.599795707066853,
+   "gpu_util": 87.52333333333334,
+   "test_3class": 0.40825272477390673,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "siamese",
+   "setting": "michael",
+   "seed": 1
+  },
+  {
+   "run": "siamese_mval_michael_s2",
+   "test": 0.2757654628371942,
+   "val": 0.24600919406659533,
+   "val_tiles": 0.7056746279248668,
+   "epoch": 2.0,
+   "epoch_tiles": 10.0,
+   "test_tile_selected": 0.3099569687177578,
+   "minutes": 13.459297668933868,
+   "gpu_util": 86.77208333333333,
+   "test_3class": 0.3706111499098715,
+   "support": {
+    "no-damage": 6527,
+    "minor-damage": 2288,
+    "major-damage": 854,
+    "destroyed": 331
+   },
+   "kind": "mval",
+   "model": "siamese",
+   "setting": "michael",
+   "seed": 2
+  }
+ ]
+}

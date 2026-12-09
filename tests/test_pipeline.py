@@ -9,7 +9,7 @@ from xbd_damage.baseline import extract_features
 from xbd_damage.crops import build_shard, extract_crop
 from xbd_damage.index import build_index
 from xbd_damage.labels import parse_wkt_polygon, polygon_area
-from xbd_damage.metrics import confusion_matrix, harmonic_mean, summarize
+from xbd_damage.metrics import confusion_matrix, harmonic_mean, summarize, three_class
 from xbd_damage.splits import assign_split, split_mask
 from xbd_damage.synth import generate
 
@@ -54,6 +54,19 @@ def test_f1_averages_skip_classes_absent_from_test_set():
     s = summarize(np.array([0, 0, 1, 1]), np.array([0, 3, 1, 1]))
     assert s["macro_f1"] == pytest.approx((2 / 3 + 1.0) / 2)
     assert s["per_class"]["destroyed"]["support"] == 0
+
+
+def test_three_class_merges_minor_and_major():
+    # minor called major (and the other way) is a hit in the 3-class view, a miss in the 4-class one
+    y = np.array([0, 1, 2, 3, 1, 2])
+    pred = np.array([0, 2, 1, 3, 1, 2])
+    s = summarize(y, pred)
+    t = three_class(s["confusion_matrix"])
+    assert t["macro_f1"] == 1.0 and t["accuracy"] == 1.0 and s["macro_f1"] < 1.0
+    assert t["support"] == {"no-damage": 1, "damaged": 4, "destroyed": 1}
+    # damaged called destroyed is still a miss; an empty class is left out of the average
+    t2 = three_class(summarize(np.array([1, 1, 3]), np.array([3, 1, 3]))["confusion_matrix"])
+    assert t2["support"]["no-damage"] == 0 and 0 < t2["macro_f1"] < 1
 
 
 def test_paired_bootstrap_sign_and_identity():

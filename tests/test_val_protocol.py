@@ -61,6 +61,23 @@ def test_val_protocol_report(tmp_path):
     assert s["run_level_spearman"]["matthew_val_vs_test"] > 0.9
     assert s["run_level_spearman"]["tile_val_vs_test"] < -0.9
     assert s["epoch_choice"]["matthew_better"] == 9
-    assert res["refit_epochs"]["early"]["median"] == 6
+    r = res["refit"]["michael"]
+    assert r["choice"] == "early" and r["refit_epochs"] == 6 and r["epochs"]["early"]["chosen_epochs"] == [5, 6, 7]
     md = to_markdown(res)
-    assert "same order as test" in md and "different order from test" in md
+    assert "same order as test" in md and "different order from test" in md and "**(chosen)**" in md
+
+
+def test_final_rule_takes_the_cheaper_model_within_one_sd():
+    import pandas as pd
+
+    from xbd_damage.val_protocol import pick_final
+
+    rows = [("post_only", 0.240, 1), ("post_only", 0.246, 9), ("post_only", 0.244, 8),
+            ("early", 0.236, 7), ("early", 0.237, 1), ("early", 0.238, 8),
+            ("siamese", 0.241, 1), ("siamese", 0.244, 7), ("siamese", 0.248, 2)]
+    n = pd.DataFrame([{"model": m, "val": v, "epoch": e, "seed": i % 3} for i, (m, v, e) in enumerate(rows)])
+    r = pick_final(n)
+    # siamese is best (0.2443, sd 0.0035); post_only (0.2433) is within one sd and cheaper, early is not
+    assert r["best"] == "siamese" and r["within_one_sd"] == ["post_only", "siamese"]
+    assert r["choice"] == "post_only" and r["refit_epochs"] == 8
+    assert "choice" not in pick_final(n[n.model != "early"])  # needs all three models

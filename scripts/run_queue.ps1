@@ -36,10 +36,17 @@ Usage (from the project root):
                    matthew in training), post_only and siamese: <model>_michael_nofloods_s<seed>
   pc             : mval, then mval_mask, then nofloods_seeds (the agreed order)
   first          : only siamese_mval_michael_s0 (the first run of "pc"; a quick check of the setup)
+  refit          : the final model, only after the choice was made on matthew. Trains -RefitModel on all
+                   training disasters INCLUDING matthew for -RefitEpochs epochs and keeps the last one
+                   (--select-last), seeds 0, 1, 2, on -RefitSettings (default both). -RefitMask uses the
+                   S px mask crops. Runs final_<model>[_mask<S>]_<setting>_s<seed>. Example:
+                     run_queue.ps1 -Set refit -RefitModel early -RefitEpochs 6 -RefitSettings michael
 
   -PushResults   : after every finished run, copy its results.json and train_log.csv to
                    reports\runs\<run>\, refresh the summaries (xbd_damage.val_protocol), commit and push
                    to -Branch. Checkpoints, predictions and data are never committed.
+  -CopyResults   : the same copy and summary refresh as -PushResults, but no git at all (commit and push
+                   by hand once the team has looked at the results).
 
 Every run uses the same settings as the progress report (10 epochs, 128 px, batch 64, sqrt class
 weights, workers 0). A run is skipped when its results.json already exists, so the script can be
@@ -48,7 +55,7 @@ stopped and started again without losing anything. Each run writes its console o
 #>
 param(
     [ValidateSet("seeds", "extras", "multimodal", "backbones", "lodo", "hazard", "mask",
-                 "mval", "mval_mask", "nofloods_seeds", "pc", "first")][string]$Set = "seeds",
+                 "mval", "mval_mask", "nofloods_seeds", "pc", "first", "refit")][string]$Set = "seeds",
     [string]$Python = ".\.venv\Scripts\python.exe",
     [string]$Shards = "data\crops",
     [int]$CropSize = 128,
@@ -57,7 +64,13 @@ param(
     # go through the jobs from the end, so a second copy of the same queue can share the work
     [switch]$Reverse,
     [switch]$PushResults,
+    [switch]$CopyResults,
     [string]$Branch = "matthew-val",
+    # -Set refit only: the model chosen on matthew, its epoch count (median over seeds), which settings
+    [string]$RefitModel = "",
+    [int]$RefitEpochs = 0,
+    [string[]]$RefitSettings = @("michael", "fires"),
+    [switch]$RefitMask,
     # memory-map the crops through this folder (machines with less RAM than the crops)
     [string]$MmapDir = ""
 )
@@ -77,18 +90,23 @@ $settings = [ordered]@{
 }
 $floods = @("hurricane-harvey", "hurricane-florence", "midwest-flooding")
 
-function Job($name, $model, $test, $seed, $extra = @(), $shards = $null) {
+function Job($name, $model, $test, $seed, $extra = @(), $shards = $null, $epochs = 10) {
     # $shards: shard folder for this job (default: -Shards)
-    [pscustomobject]@{ name = $name; model = $model; test = $test; seed = $seed; extra = $extra; shards = $shards }
+    [pscustomobject]@{ name = $name; model = $model; test = $test; seed = $seed; extra = $extra; shards = $shards
+                       epochs = $epochs }
 }
 
-function Push-Results($name) {
+function Copy-Results($name) {
     # results.json + train_log.csv only; never checkpoints, predictions or data
     $src = Join-Path $Runs $name
     $dst = Join-Path "reports\runs" $name
     New-Item -ItemType Directory -Force $dst | Out-Null
     Copy-Item (Join-Path $src "results.json"), (Join-Path $src "train_log.csv") $dst -Force
     & $Python -m xbd_damage.val_protocol --runs $Runs --out reports\results\val_protocol *> (Join-Path $Runs "val_protocol.log")
+}
+
+function Push-Results($name) {
+    Copy-Results $name
     git add -- "reports/runs/$name" "reports/results/val_protocol.md" "reports/results/val_protocol.json" "reports/figures/val_protocol.png" 2>$null
     git commit -q -m "results: $name" 2>$null
     git pull -q --rebase origin $Branch 2>$null
@@ -127,9 +145,29 @@ if ($Set -in "mval_mask", "pc") {
 if ($Set -in "nofloods_seeds", "pc") {
     # OLD setup on purpose: tile validation and matthew in training. Without matthew AND the floods,
     # michael's training data has almost no minor damage left, so the result would not be about floods.
+    # --loader torch: seed 0 and the reference runs were trained with the old DataLoader, so the
+    # training data is the only thing that changes.
     foreach ($s in 1, 2) {
         foreach ($m in "post_only", "siamese") {
-            $jobs += Job "${m}_michael_nofloods_s$s" $m $settings["michael"] $s (@("--exclude-train") + $floods)
+            $jobs += Job "${m}_michael_nofloods_s$s" $m $settings["michael"] $s (@("--loader", "torch", "--exclude-train") + $floods)
+        }
+    }
+}
+if ($Set -eq "refit") {
+    if (-not $RefitModel -or $RefitEpochs -lt 1) {
+        Write-Error "-Set refit needs -RefitModel and -RefitEpochs (the epoch count chosen on matthew)"
+        exit 1
+    }
+    $refitShards, $refitExtra, $tag = $null, @("--select-last"), $RefitModel
+    if ($RefitMask) {
+        if (-not $ShardsBig) { $ShardsBig = "data\crops$CropSize" }
+        $refitShards, $refitExtra, $tag = $ShardsBig, @("--select-last", "--mask"), "${RefitModel}_mask$CropSize"
+    }
+    # no --val-disasters: matthew goes back into training. The usual 10% val tiles stay out, as in the
+    # matthew runs, so adding matthew is the only change; they are only logged (--select-last).
+    foreach ($s in 0, 1, 2) {
+        foreach ($k in $RefitSettings) {
+            $jobs += Job "final_${tag}_${k}_s$s" $RefitModel $settings[$k] $s $refitExtra $refitShards $RefitEpochs
         }
     }
 }
@@ -253,7 +291,7 @@ foreach ($j in $jobs) {
     "$PID" | Set-Content $claim
     $jobShards = if ($j.shards) { $j.shards } else { $Shards }
     $argList = @("-m", "xbd_damage.train", "--shards", $jobShards, "--model", $j.model,
-                 "--test-disasters") + $j.test + @("--epochs", "10", "--upsample", "128", "--batch-size", "64",
+                 "--test-disasters") + $j.test + @("--epochs", "$($j.epochs)", "--upsample", "128", "--batch-size", "64",
                  "--workers", "0", "--seed", "$($j.seed)", "--out", $out, "--resume") + $j.extra
     if ($MmapDir) { $argList += @("--mmap-dir", $MmapDir) }
     $t0 = Get-Date
@@ -270,5 +308,6 @@ foreach ($j in $jobs) {
     $line | Add-Content $status
     Write-Host $line
     if ($PushResults -and (Test-Path $res)) { Push-Results $j.name }
+    elseif ($CopyResults -and (Test-Path $res)) { Copy-Results $j.name }
 }
 "[$(Get-Date -Format s)] queue '$Set' finished" | Add-Content $status

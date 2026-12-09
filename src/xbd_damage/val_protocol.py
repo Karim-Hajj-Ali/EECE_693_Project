@@ -9,7 +9,7 @@ old 3-seed results in reports/results/seeds_<setting>.json, and answers:
   3. across runs: rank correlation between each validation score and the test score;
   4. choosing the epoch inside the same run: Matthew vs tiles, scored on test;
   5. the footprint-mask runs and the no-floods seeds, when they exist;
-  6. the epoch count for the final refit (median of Matthew's chosen epochs).
+  6. the final model per setting and its refit epochs (the rule fixed before the results).
 
 Nothing here chooses anything: the test numbers are reported, the decisions are made on Matthew.
 With 3 models and 9 runs per setting the rank statistics are weak evidence; the tables say how many
@@ -32,6 +32,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+
+from .metrics import three_class
 
 MODELS = ["post_only", "early", "siamese"]
 SETTINGS = ["michael", "fires"]
@@ -56,6 +58,10 @@ def load_runs(runs_dir: Path) -> pd.DataFrame:
                "epoch_tiles": r.get("best_epoch_tiles"),
                "test_tile_selected": (r.get("test_tile_selected") or {}).get("macro_f1"),
                "minutes": r.get("train_seconds", 0) / 60, "gpu_util": r.get("gpu_util_mean")}
+        # 3-class view (no / damaged / destroyed) and the test support, from the saved confusion matrix
+        cm = r["test"].get("confusion_matrix")
+        row["test_3class"] = three_class(cm)["macro_f1"] if cm else None
+        row["support"] = {c: v["support"] for c, v in r["test"].get("per_class", {}).items()}
         if m1:
             row.update(kind="mval", model=m1[1], setting=m1[2], seed=int(m1[3]))
         elif m2:
@@ -117,6 +123,7 @@ def analyse(new: pd.DataFrame, old: pd.DataFrame, nofloods_old: dict) -> dict:
                 "val_matthew": a["val"].tolist() if len(a) else [],
                 "val_tiles": a["val_tiles"].tolist() if len(a) else [],
                 "test": a["test"].tolist() if len(a) else [],
+                "test_3class": a["test_3class"].dropna().tolist() if len(a) else [],
                 "test_tile_selected": a["test_tile_selected"].tolist() if len(a) else [],
                 "epochs": a["epoch"].tolist() if len(a) else [],
                 "epochs_tiles": a["epoch_tiles"].tolist() if len(a) else [],
@@ -124,7 +131,9 @@ def analyse(new: pd.DataFrame, old: pd.DataFrame, nofloods_old: dict) -> dict:
                 "old_test": b["test"].tolist() if len(b) else [],
             }
         s = {"per_model": per_model}
-        full = [m for m, v in per_model.items() if v["seeds_new"] > 0]
+        if len(n):
+            s["test_support"] = n.iloc[0]["support"]
+        full =[m for m, v in per_model.items() if v["seeds_new"] > 0]
         if len(full) >= 2:
             mean = lambda m, key: float(np.mean(per_model[m][key])) if per_model[m][key] else float("nan")
             s["ranking"] = {
@@ -168,7 +177,8 @@ def analyse(new: pd.DataFrame, old: pd.DataFrame, nofloods_old: dict) -> dict:
             rows = {}
             for m in sorted(g.model.unique()):
                 a = g[g.model == m].sort_values("seed")
-                rows[m] = {"seeds": a.seed.tolist(), "val_matthew": a["val"].tolist(), "test": a["test"].tolist()}
+                rows[m] = {"seeds": a.seed.tolist(), "val_matthew": a["val"].tolist(), "test": a["test"].tolist(),
+                           "test_3class": a["test_3class"].dropna().tolist()}
             out["mask"][k] = rows
 
     nf = new[new.kind == "nofloods"] if len(new) else new
@@ -187,15 +197,30 @@ def analyse(new: pd.DataFrame, old: pd.DataFrame, nofloods_old: dict) -> dict:
                       "mean_diff": float(np.mean([vals[s] - b[s] for s in common])) if common else None}
         out["nofloods"] = res
 
-    if len(mv):
-        out["refit_epochs"] = {m: {"chosen_epochs": mv[mv.model == m]["epoch"].tolist(),
-                                   "median": float(np.median(mv[mv.model == m]["epoch"]))}
-                               for m in MODELS if (mv.model == m).any()}
-        if len(mk):
-            out["refit_epochs"].update({m: {"chosen_epochs": mk[mk.model == m]["epoch"].tolist(),
-                                            "median": float(np.median(mk[mk.model == m]["epoch"]))}
-                                        for m in mk.model.unique()})
+    # final model per setting, by the rule fixed before any matthew result (EXPERIMENT_LOG R26, D6)
+    out["refit"] = {}
+    for k in SETTINGS:
+        parts = [g[g.setting == k] for g in (mv, mk) if len(g)]
+        if parts:
+            out["refit"][k] = pick_final(pd.concat(parts))
     return out
+
+
+def pick_final(n: pd.DataFrame) -> dict:
+    """D6: the best mean matthew macro-F1 over the seeds; if a cheaper model is within one seed-sd of
+    it, take the cheapest such model (post_only, then early, then siamese). Refit epochs = median of
+    that model's matthew-chosen epochs in this setting. Only plain models compete; mask groups get
+    their epochs listed for later."""
+    epochs = {m: {"chosen_epochs": [int(e) for e in g.sort_values("seed")["epoch"]],
+                  "median": float(np.median(g["epoch"]))} for m, g in n.groupby("model")}
+    stats = {m: (float(g["val"].mean()), float(g["val"].std(ddof=1)) if len(g) > 1 else float("nan"), int(len(g)))
+             for m, g in n.groupby("model") if m in MODELS}
+    res = {"epochs": epochs, "matthew_val": {m: {"mean": a, "sd": b, "seeds": c} for m, (a, b, c) in stats.items()}}
+    if len(stats) == len(MODELS) and min(c for _, _, c in stats.values()) >= 2:
+        best = max(stats, key=lambda m: stats[m][0])
+        close = [m for m in MODELS if stats[best][0] - stats[m][0] <= stats[best][1]]
+        res.update(best=best, within_one_sd=close, choice=close[0], refit_epochs=int(round(epochs[close[0]]["median"])))
+    return res
 
 
 def to_markdown(res: dict) -> str:
@@ -207,13 +232,18 @@ def to_markdown(res: dict) -> str:
     for k, s in res["settings"].items():
         L += [f"## {k}", "",
               "| model | seeds new / old | matthew val | tile val (recorded) | **test** (epoch by matthew) | "
-              "test if tiles chose the epoch | old: tile val | old: test | epochs chosen by matthew |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "test, 3 classes | test if tiles chose the epoch | old: tile val | old: test | epochs chosen by matthew |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
         for m, v in s["per_model"].items():
             L.append(f"| {m} | {v['seeds_new']} / {v['seeds_old']} | {ms(v['val_matthew'])} | {ms(v['val_tiles'])} | "
-                     f"**{ms(v['test'])}** | {ms(v['test_tile_selected'])} | {ms(v['old_val_tiles'])} | "
-                     f"{ms(v['old_test'])} | {', '.join(str(int(e)) for e in v['epochs'] if e == e)} |")
+                     f"**{ms(v['test'])}** | {ms(v.get('test_3class', []))} | {ms(v['test_tile_selected'])} | "
+                     f"{ms(v['old_val_tiles'])} | {ms(v['old_test'])} | "
+                     f"{', '.join(str(int(e)) for e in v['epochs'] if e == e)} |")
         L.append("")
+        if s.get("test_support"):
+            sup = s["test_support"]
+            L += [f"Test buildings per class: {', '.join(f'{c} {n}' for c, n in sup.items())}. "
+                  "3 classes = no damage / damaged (minor + major) / destroyed, macro-F1 over the three.", ""]
         if "ranking" in s:
             a = s["ranking_agrees_with_test"]
             L += ["Model ranking (means over seeds):", "",
@@ -240,10 +270,11 @@ def to_markdown(res: dict) -> str:
             L.append("")
     if "mask" in res:
         L += ["## Footprint mask (96 px crops, matthew validation)", "",
-              "| setting | run group | seeds | matthew val | test |", "|---|---|---|---|---|"]
+              "| setting | run group | seeds | matthew val | test | test, 3 classes |", "|---|---|---|---|---|---|"]
         for k, g in res["mask"].items():
             for m, v in g.items():
-                L.append(f"| {k} | {m} | {len(v['seeds'])} | {ms(v['val_matthew'])} | {ms(v['test'])} |")
+                L.append(f"| {k} | {m} | {len(v['seeds'])} | {ms(v['val_matthew'])} | {ms(v['test'])} | "
+                         f"{ms(v.get('test_3class', []))} |")
         L += ["", "The decision (mask or not) is made on the matthew column; the size/crowding breakdown is "
               "in footprint_*.md.", ""]
     if "nofloods" in res:
@@ -256,11 +287,24 @@ def to_markdown(res: dict) -> str:
             L.append(f"| {m} | {f(v['with_floods_test'])} | {f(v['nofloods_test'])} | "
                      f"{', '.join(f's{s} {x:+.3f}' for s, x in v['per_seed_diff'].items()) or '-'} | {md} |")
         L.append("")
-    if "refit_epochs" in res:
-        L += ["## Epochs for the final refit (all training disasters, matthew included)", "",
-              "| model | epochs chosen on matthew | median |", "|---|---|---|"]
-        for m, v in res["refit_epochs"].items():
-            L.append(f"| {m} | {', '.join(str(int(e)) for e in v['chosen_epochs'])} | {v['median']:.0f} |")
+    if res.get("refit"):
+        L += ["## Final model and refit epochs (rule fixed before the results)", "",
+              "Per setting: the best mean matthew macro-F1; if a cheaper model is within one seed-sd of it, the "
+              "cheapest such model (post_only, then early, then siamese). Refit epochs = median of that model's "
+              "matthew-chosen epochs in this setting. The refit trains on all training disasters, matthew included.", "",
+              "| setting | model | matthew val | epochs chosen on matthew | median |", "|---|---|---|---|---|"]
+        for k, r in res["refit"].items():
+            for m, e in r["epochs"].items():
+                v = r["matthew_val"].get(m)
+                mv_ = f"{v['mean']:.3f} ± {v['sd']:.3f}" if v and v["sd"] == v["sd"] else "-"
+                tag = " **(chosen)**" if r.get("choice") == m else ""
+                L.append(f"| {k} | {m}{tag} | {mv_} | {', '.join(str(x) for x in e['chosen_epochs'])} | "
+                         f"{e['median']:.0f} |")
+        L.append("")
+        for k, r in res["refit"].items():
+            if "choice" in r:
+                L.append(f"- {k}: best on matthew {r['best']}; within one sd: {', '.join(r['within_one_sd'])}; "
+                         f"chosen **{r['choice']}**, refit {r['refit_epochs']} epochs.")
         L.append("")
     return "\n".join(L)
 
