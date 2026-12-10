@@ -30,7 +30,9 @@ def check_run(run: Path, epochs: int = 12, swa_last: int = 4) -> list[str]:
         bad.append(f"SWA epochs {(r.get('swa') or {}).get('epochs')}")
     si = r.get("split_info", {})
     if a.get("val_disasters"):
-        if "hurricane-matthew" in si.get("train", {}).get("disasters", []) or si.get("val", {}).get("disasters") != ["hurricane-matthew"]:
+        # split_info[split]["disasters"] is {disaster: buildings}
+        if "hurricane-matthew" in si.get("train", {}).get("disasters", {}) or \
+                sorted(si.get("val", {}).get("disasters", {})) != ["hurricane-matthew"]:
             bad.append("hurricane-matthew not cleanly in val only")
     for d in a.get("test_disasters", []):
         if d in si.get("train", {}).get("disasters", []) or d in si.get("val", {}).get("disasters", []):

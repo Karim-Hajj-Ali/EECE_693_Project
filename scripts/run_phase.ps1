@@ -28,6 +28,9 @@ $env:PYTHONPATH = "src"
 $env:TQDM_DISABLE = "1"
 $env:PYTHONUNBUFFERED = "1"
 $env:PYTHONFAULTHANDLER = "1"
+# fewer CPU threads (10 Dec 23:05): the PC's crashes (illegal-instruction blue screens, python.exe
+# access violations) point to CPU instability under load; the GPU does the heavy work anyway
+$env:OMP_NUM_THREADS = "4"; $env:MKL_NUM_THREADS = "4"
 $Python = (Resolve-Path $Python).Path
 Add-Type -Namespace XbdPhase -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
 [XbdPhase.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null
