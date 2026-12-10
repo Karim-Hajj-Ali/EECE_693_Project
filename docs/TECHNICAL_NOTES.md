@@ -1573,3 +1573,12 @@ Fire results are always given with and without the perimeter features if C1 is i
   (`floods.csv`, after the Phase 1 candidates). Reported: per-seed and ensemble macro-F1 and
   major-damage F1, paired tile-bootstrap CI of (no floods - all). It answers a question; it decides
   nothing.
+  **Cancelled at 19:55, before any of these runs started:** the GitHub sign-in on this PC at 19:51
+  showed that the 6 Dec work was pushed (commit 007e232), including the no-floods seeds 1-2 with
+  per-seed paired CIs (`reports/results/nofloods_seeds.md`). Item 0.3 is therefore satisfied; the two
+  extra no-floods seeds at the end of `phase1a.csv` (derived 64 px crops) are kept as a replication on
+  this PC only. The 6 Dec Matthew runs and refits are now verified from the branch summaries
+  (`reports/results/val_protocol.md`, `final_{michael,fires}.md`), not "unverified, from PDF"; their
+  per-run results.json files were not pushed.
+- **Hazard file (19:55).** `data/context_hazard.csv` arrived on origin/matthew-val (commit 871939a) and
+  is copied to `xbd_work\`, so C1 and C1-noperim will run (still last in Phase 1).
