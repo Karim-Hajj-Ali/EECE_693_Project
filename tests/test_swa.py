@@ -87,6 +87,7 @@ def test_train_with_swa_and_resume(tmp_path):
     assert res3["swa"]["epochs"] == [2, 3] and res3["selection"].startswith("SWA of epochs 2-3")
     assert (out / "val_predictions.npz").exists() and "three_class" in res3["test"]
     assert "test_if_val_selected_epoch_DIAGNOSTIC" in res3["swa"]
+    assert len(res3["code"]["src_sha256"]) == 64 and "git_commit" in res3["code"]
     assert res3["best_val_macro_f1"] == pytest.approx(res3["val"]["macro_f1"])  # recorded, the SWA model's
 
     out2 = tmp_path / "run2"

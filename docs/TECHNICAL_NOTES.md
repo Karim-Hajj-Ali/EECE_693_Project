@@ -1582,3 +1582,25 @@ Fire results are always given with and without the perimeter features if C1 is i
   per-run results.json files were not pushed.
 - **Hazard file (19:55).** `data/context_hazard.csv` arrived on origin/matthew-val (commit 871939a) and
   is copied to `xbd_work\`, so C1 and C1-noperim will run (still last in Phase 1).
+
+### 31.5 One code version for all Phase 1 runs (10 Dec 2026, 20:15 Beirut)
+
+**What the merge changed.** Merging the 5-9 Dec commit (007e232) with the 10 Dec work changed one
+file on the training / scoring path: `metrics.py` (both sides had added a 3-class score; the merged
+file keeps the friend's `three_class(cm)` and stores it in results.json through `three_class_view`).
+`train.py`, `datasets.py`, `models.py`, `batches.py`, `utils.py`, `fusion.py`, `labels.py` and
+`splits.py` are byte-identical before and after. `summarize()` before and after the merge gives the
+same output (compared as JSON) on 3,011 cases: 3,000 random label sets, including absent classes, and
+the 11 real prediction sets of the 10 Dec mask runs. So **no finished run is affected by the merge**.
+
+**Why the finished Phase 1 runs are still rerun.** Until 20:15 the PC trained from an unpacked copy
+of the branch with the 10 Dec edits on top, not from a git checkout, so those runs cannot name a
+commit. To make "every Phase 1 run used the same code" checkable rather than argued, the PC now
+trains from a clean checkout of origin/matthew-val, and `train.py` writes
+`results.json["code"] = {git_commit, git_dirty, src_sha256}` (sha256 over the package source with
+line endings normalised). The Phase 1 runs finished before the switch (base and the first C2 runs,
+about 45 min of GPU time) are moved to `runs/_premerge_p1/` and rerun from scratch. Their numbers
+are kept only as a reproducibility check (same code apart from the equivalent `metrics.py`, same
+seeds; the differences come from non-deterministic GPU kernels). Phase 2 uses only runs whose code
+record shows the same commit and source hash, with git_dirty = false; `xbd_damage.sanity` lists the
+code versions it finds and flags any run without a record.

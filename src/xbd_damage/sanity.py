@@ -56,6 +56,11 @@ def check_run(run: Path, epochs: int = 12, swa_last: int = 4) -> list[str]:
             continue
         if not (0.10 <= s["macro_f1"] <= 0.60):
             bad.append(f"{split} macro-F1 {s['macro_f1']:.3f} outside [0.10, 0.60]")
+    code = r.get("code") or {}
+    if not code.get("src_sha256"):
+        bad.append("no code record (run started before 10 Dec 20:30)")
+    elif code.get("git_dirty") is not False or not code.get("git_commit"):
+        bad.append(f"code not a clean git checkout (commit {code.get('git_commit')}, dirty {code.get('git_dirty')})")
     if r.get("val") and r.get("test"):
         for c, v in r["val"]["per_class"].items():
             if v["f1"] == 0 and r["test"]["per_class"][c]["f1"] == 0:
@@ -74,10 +79,13 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     runs = sorted(p for p in Path(a.runs).glob(a.prefix + "*") if (p / "results.json").exists())
-    out = {"runs": {}, "variants": {}}
+    out = {"runs": {}, "variants": {}, "code_versions": {}}
     groups = defaultdict(dict)
     for run in runs:
         out["runs"][run.name] = check_run(run, a.epochs)
+        c = json.loads((run / "results.json").read_text()).get("code") or {}
+        key = f"{c.get('git_commit')} / {str(c.get('src_sha256'))[:12]}"
+        out["code_versions"].setdefault(key, []).append(run.name)
         m = re.match(r"(.+)_s(\d)$", run.name)
         r = json.loads((run / "results.json").read_text())
         if m:
@@ -86,7 +94,12 @@ def main() -> None:
         med = float(np.median(list(v.values())))
         far = {k: x for k, x in v.items() if abs(x - med) > 0.08}
         out["variants"][g] = {"n": len(v), "median_matthew": med, "outliers": far}
-    L = ["# Sanity checks (TECHNICAL_NOTES 31.4)", "", "| run | problems |", "|---|---|"]
+    L = ["# Sanity checks (TECHNICAL_NOTES 31.4-31.5)", "",
+         f"Code versions (git commit / source hash): {len(out['code_versions'])}"
+         + (" - all runs used the same code" if len(out["code_versions"]) == 1 else " - RUNS USED DIFFERENT CODE"), ""]
+    for k, v in out["code_versions"].items():
+        L.append(f"- {k}: {len(v)} runs")
+    L += ["", "| run | problems |", "|---|---|"]
     for k, v in out["runs"].items():
         L.append(f"| {k} | {'; '.join(v) if v else 'ok'} |")
     L += ["", "| variant | seeds | median Matthew | seeds > 0.08 from median |", "|---|---|---|---|"]

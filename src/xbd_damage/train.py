@@ -27,6 +27,30 @@ from .models import BACKBONES, MODEL_NAMES, build_model, count_flops, count_para
 from .utils import save_json, seed_everything, tqdm
 
 
+def code_info() -> dict:
+    """Which code this run used: git commit, whether tracked files differ from it, and a hash of the
+    package source (line endings normalised, so a Windows checkout hashes like a Linux one)."""
+    import hashlib
+    import shutil
+
+    root = Path(__file__).resolve().parents[2]
+    h = hashlib.sha256()
+    for f in sorted((root / "src" / "xbd_damage").glob("*.py")):
+        h.update(f.name.encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    info = {"src_sha256": h.hexdigest(), "git_commit": None, "git_dirty": None}
+    git = shutil.which("git") or next((g for g in (r"C:\Program Files\Git\cmd\git.exe",) if Path(g).exists()), None)
+    if git and (root / ".git").exists():
+        try:
+            r = subprocess.run([git, "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=20)
+            info["git_commit"] = r.stdout.strip() or None
+            d = subprocess.run([git, "-C", str(root), "status", "--porcelain", "--untracked-files=no", "--", "src"],
+                               capture_output=True, text=True, timeout=20)
+            info["git_dirty"] = bool(d.stdout.strip())
+        except Exception as e:  # never fail a run over this
+            info["git_error"] = str(e)
+    return info
+
+
 def atomic_save(obj, path: Path) -> None:
     """Write to <path>.tmp and rename, so a disconnect mid-write never leaves a broken checkpoint."""
     tmp = path.with_name(path.name + ".tmp")
@@ -214,6 +238,8 @@ def main() -> None:
     args = ap.parse_args()
 
     seed_everything(args.seed)
+    code = code_info()
+    print("code:", code)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -407,7 +433,7 @@ def main() -> None:
                "best_epoch": best_epoch, "selection": (f"SWA of epochs {swa_from}-{args.epochs}, BN recomputed on train"
                                                         if swa_from else "last epoch" if args.select_last else
                ("val disasters: " + ", ".join(args.val_disasters) if args.val_disasters else "val tiles")),
-               "swa": swa_info,
+               "swa": swa_info, "code": code,
                "split_info": split_info, "class_weights": [float(v) for v in w], "epochs_log": history}
     utils = [h["gpu_util"] for h in history if h.get("gpu_util") is not None]
     if utils:
