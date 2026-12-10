@@ -28,6 +28,7 @@ $env:PYTHONPATH = "src"
 $env:TQDM_DISABLE = "1"
 $env:PYTHONUNBUFFERED = "1"
 $env:PYTHONFAULTHANDLER = "1"
+$Python = (Resolve-Path $Python).Path
 Add-Type -Namespace XbdPhase -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
 [XbdPhase.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null
 
@@ -68,10 +69,29 @@ function Run-Job($j, $pass) {
     $t0 = Get-Date
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         if ($attempt -gt 1) { Start-Sleep -Seconds 20 }
-        "=== pass $pass attempt $attempt $(Get-Date -Format s)  python $($argList -join ' ')" >> $log
-        & $Python @argList *>> $log
-        $code = $LASTEXITCODE
-        if (Test-Path (Join-Path $out "results.json")) { break }
+        "=== pass $pass attempt $attempt $(Get-Date -Format s)  python $($argList -join ' ')" | Add-Content $log
+        $o = Join-Path $out "attempt_out.log"; $e = Join-Path $out "attempt_err.log"
+        $p = Start-Process -FilePath $Python -ArgumentList $argList -NoNewWindow -PassThru `
+             -RedirectStandardOutput $o -RedirectStandardError $e
+        $null = $p.Handle  # keeps the exit code readable
+        $res = Join-Path $out "results.json"
+        $seen = $null; $lastSize = -1; $lastGrow = Get-Date
+        while (-not $p.HasExited) {
+            Start-Sleep -Seconds 15
+            # finished but python does not exit (seen once on this PC): give it 3 min, then end it
+            if (Test-Path $res) {
+                if (-not $seen) { $seen = Get-Date }
+                elseif (((Get-Date) - $seen).TotalMinutes -gt 3) { Stop-Process -Id $p.Id -Force; Log "ended $($j.name): results written, python hung at exit"; break }
+            }
+            # no output for 25 min (an epoch takes 0.5-3 min): hung, end it and resume
+            $size = (Get-Item $o -ErrorAction SilentlyContinue).Length
+            if ($size -ne $lastSize) { $lastSize = $size; $lastGrow = Get-Date }
+            elseif (((Get-Date) - $lastGrow).TotalMinutes -gt 25) { Stop-Process -Id $p.Id -Force; Log "ended $($j.name): no output for 25 min"; break }
+        }
+        $p.WaitForExit(30000) | Out-Null
+        $code = $p.ExitCode
+        foreach ($f in $o, $e) { if (Test-Path $f) { Get-Content $f | Add-Content $log } }
+        if (Test-Path $res) { break }
         Log "crash $($j.name) pass $pass attempt $attempt exit=$code"
     }
     $mins = [math]::Round(((Get-Date) - $t0).TotalMinutes, 1)

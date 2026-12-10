@@ -1,0 +1,3 @@
+name;model;setting;seed;shards;epochs;extra
+siamese_mval_mask96_fires_s2;siamese;fires;2;crops96;10;--val-disasters hurricane-matthew --diag-tile-val --mask
+siamese_mval_c96_fires_s2;siamese;fires;2;crops96;10;--val-disasters hurricane-matthew --diag-tile-val

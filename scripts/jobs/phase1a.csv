@@ -11,15 +11,6 @@ p1_c2inv_michael_s1;post_only;michael;1;crops64;12;--swa-last 4 --val-disasters 
 p1_c2inv_fires_s1;early;fires;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --class-weights inverse
 p1_c2inv_michael_s2;post_only;michael;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --class-weights inverse
 p1_c2inv_fires_s2;early;fires;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --class-weights inverse
-p1_c1hz_michael_s0;post_only;michael;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3
-p1_c1hz_fires_s0;early;fires;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3
-p1_c1hz_michael_s1;post_only;michael;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3
-p1_c1hz_fires_s1;early;fires;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3
-p1_c1hz_michael_s2;post_only;michael;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3
-p1_c1hz_fires_s2;early;fires;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3
-p1_c1hznp_fires_s0;early;fires;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3 --context-noperim
-p1_c1hznp_fires_s1;early;fires;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3 --context-noperim
-p1_c1hznp_fires_s2;early;fires;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --context {DATA}\context_hazard.csv --context-features generic --context-dropout 0.3 --context-noperim
 p1_c96_michael_s0;post_only;michael;0;crops96;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val
 p1_c96_fires_s0;early;fires;0;crops96;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val
 p1_c96_michael_s1;post_only;michael;1;crops96;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val

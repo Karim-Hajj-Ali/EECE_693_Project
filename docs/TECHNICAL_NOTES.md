@@ -1539,3 +1539,30 @@ after ensembling, paired tile-bootstrap 95% CIs vs (b) the Phase 1 base with the
 comparison with (a) the old best models (old protocol) uses their reported numbers only (their
 predictions are not on this PC), so it is a level comparison without a paired CI.
 Fire results are always given with and without the perimeter features if C1 is in the final model.
+
+### 31.4 Additions of 10 Dec 2026, 19:35 Beirut (before any Phase 1 run finished)
+
+- **Crash and reboot handling.** The PC blue-screened at 18:56 (bugcheck 0x3B, ILLEGAL_INSTRUCTION;
+  other programs crashed in the same hour), which points to hardware instability; the random
+  python.exe crashes are most likely the same thing. `scripts/pc/resume.ps1` is now the only entry
+  point: a Startup-folder entry starts it after every logon, it takes over from older copies, skips
+  finished runs and resumes interrupted ones from their last finished epoch. `run_phase.ps1` also
+  ends a python process that wrote results.json but does not exit within 3 min, or that writes no
+  output for 25 min, and retries it.
+- **Order.** C1 / C1-noperim run last (after C2, C3, C4 and the no-floods seeds), because
+  context_hazard.csv is not on this PC yet; resume.ps1 fetches it from origin/matthew-val before the
+  C1 list if git can reach GitHub. If it is not there when the other candidates are done, C1 is
+  reported as **not run** (not as "not kept").
+- **Sanity checks before Phase 2 uses a run** (`xbd_damage.sanity`, numpy only), applied to every
+  Phase 1 run, especially runs that were resumed after a crash:
+  1. results.json complete: 12 epochs logged, epochs numbered 1..12 without gaps or repeats, SWA over
+     epochs 9-12, split_info shows hurricane-matthew only in val and the test disasters only in test;
+  2. every logged train loss and validation score is finite (no NaN / inf), and the train loss of
+     epoch 12 is below that of epoch 1;
+  3. Matthew macro-F1 and test macro-F1 between 0.10 and 0.60, no class with F1 = 0 in both Matthew
+     and test, the model does not predict a single class for > 95% of Matthew buildings;
+  4. within a variant, no seed more than 0.08 macro-F1 (Matthew) from the median of the 3 seeds.
+  A run failing 1-3 is rerun from scratch once (its folder moved to runs/_failed/); a variant failing 4
+  is flagged, kept in the tables, and the outlier is inspected. The thresholds were fixed here
+  before any Phase 1 result existed. Test numbers enter only as a range check (bug detection),
+  never into a decision.
