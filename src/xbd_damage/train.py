@@ -92,6 +92,56 @@ class GpuMonitor:
 
 
 @torch.no_grad()
+def swa_update(avg: dict | None, n: int, model) -> tuple[dict, int]:
+    """Running mean of the model's floating-point weights (float32 on the CPU); BN buffers are recomputed later."""
+    sd = model.state_dict()
+    if avg is None:
+        avg = {k: v.detach().float().cpu().clone() for k, v in sd.items() if v.is_floating_point()}
+        return avg, 1
+    n += 1
+    for k in avg:
+        avg[k] += (sd[k].detach().float().cpu() - avg[k]) / n
+    return avg, n
+
+
+@torch.no_grad()
+def swa_apply(model, avg: dict) -> None:
+    sd = model.state_dict()
+    for k, v in avg.items():
+        sd[k].copy_(v.to(sd[k].dtype))
+
+
+@torch.no_grad()
+def recompute_bn(model, loader, device, use_amp: bool) -> int:
+    """Re-estimate every batch-norm mean / variance on ``loader`` (training data, no augmentation).
+
+    Averaged weights do not match the running statistics of any single epoch, so after SWA the BN
+    statistics have to be recomputed (Izmailov et al. 2018). Cumulative average (momentum=None) over
+    one pass. Returns the number of batches used.
+    """
+    bns = [m for m in model.modules() if isinstance(m, nn.modules.batchnorm._BatchNorm)]
+    if not bns:
+        return 0
+    for m in bns:
+        m.reset_running_stats()
+        m.momentum = None
+    model.eval()
+    for m in bns:
+        m.train()
+    nb = 0
+    for *xs, _ in loader:
+        if xs[0].shape[0] < 8:  # a tiny last batch only adds noise
+            continue
+        with torch.autocast(device_type=device.type, enabled=use_amp):
+            model(*(x.to(device) for x in xs))
+        nb += 1
+    for m in bns:
+        m.momentum = 0.1
+    model.eval()
+    return nb
+
+
+@torch.no_grad()
 def predict(model, loader, device):
     """Works for image-only batches (pre, post, y) and context batches (pre, post, ctx, y)."""
     model.eval()
@@ -152,6 +202,13 @@ def main() -> None:
                     help="save last.pt after every epoch and continue from it if it exists (Colab disconnects)")
     ap.add_argument("--mask", action="store_true",
                     help="add the building's footprint as a 4th input channel (shards from crops.py --mask)")
+    ap.add_argument("--swa-last", type=int, default=0,
+                    help="fixed-epoch rule (TECHNICAL_NOTES Section 30): average the weights of the last K epochs, "
+                         "recompute BN on the training data (no augmentation) and use that model. No per-epoch "
+                         "selection; validation is only recorded")
+    ap.add_argument("--context-noperim", action="store_true",
+                    help="hazard context: treat the wildfire perimeters as missing (they are close to a label "
+                         "proxy for the fires); terrain features stay")
     ap.add_argument("--context-mask", nargs="*", default=None,
                     help="disasters whose context is treated as missing (time-rule check, e.g. hurricane-matthew)")
     args = ap.parse_args()
@@ -167,7 +224,7 @@ def main() -> None:
     ctx_cfg = None
     if args.context:
         ctx_cfg = {"path": args.context, "features": args.context_features, "dropout": args.context_dropout,
-                   "mask_disasters": args.context_mask}
+                   "mask_disasters": args.context_mask, "noperim": args.context_noperim}
     ds = make_datasets(args.shards, args.test_disasters, args.val_frac, args.seed,
                        exclude_train=args.exclude_train, random_split=args.random_split,
                        label_noise=args.label_noise, train_frac=args.train_frac, context=ctx_cfg,
@@ -218,6 +275,10 @@ def main() -> None:
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(args.epochs, 1))
     use_amp = device.type == "cuda"
     scaler = torch.amp.GradScaler(enabled=use_amp)
+    if args.swa_last and not (1 <= args.swa_last <= args.epochs):
+        raise SystemExit("--swa-last must be between 1 and --epochs")
+    swa_from = args.epochs - args.swa_last + 1 if args.swa_last else None
+    swa_avg, swa_n = None, 0
 
     log_path = out / "train_log.csv"
     best, best_path = -1.0, out / "best.pt"
@@ -233,6 +294,7 @@ def main() -> None:
         start_epoch, best, train_time = ck["epoch"] + 1, ck["best"], ck["train_time"]
         best_tiles, best_epoch = ck.get("best_tiles", -1.0), ck.get("best_epoch", 0)
         best_epoch_tiles, history = ck.get("best_epoch_tiles", 0), ck.get("history", [])
+        swa_avg, swa_n = ck.get("swa_avg"), ck.get("swa_n", 0)
         print(f"resuming after epoch {ck['epoch']} (best val macro-F1 so far {best:.4f})")
     else:
         with open(log_path, "w", newline="") as f:
@@ -296,8 +358,10 @@ def main() -> None:
         if vt and vt["macro_f1"] >= best_tiles:
             best_tiles, best_epoch_tiles = vt["macro_f1"], epoch
             atomic_save(model.state_dict(), best_tiles_path)
+        if swa_from and epoch >= swa_from:
+            swa_avg, swa_n = swa_update(swa_avg, swa_n, model)
         if args.resume:
-            atomic_save({"epoch": epoch, "best": best, "best_tiles": best_tiles, "best_epoch": best_epoch,
+            atomic_save({"epoch": epoch, "swa_avg": swa_avg, "swa_n": swa_n, "best": best, "best_tiles": best_tiles, "best_epoch": best_epoch,
                          "best_epoch_tiles": best_epoch_tiles, "history": history,
                          "train_time": train_time, "model": model.state_dict(),
                          "opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
@@ -305,14 +369,45 @@ def main() -> None:
                          "rng_py": random.getstate(),
                          "rng_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
                         last_path)
+        if os.environ.get("XBD_CRASH_AFTER_EPOCH") == str(epoch):  # tests only: simulate a crash
+            os._exit(3)
 
     if gpu:
         gpu.stop()
+    swa_info = None
+    if swa_from:
+        if swa_n != args.swa_last:
+            raise RuntimeError(f"SWA averaged {swa_n} epochs, expected {args.swa_last}")
+        # diagnostic only: the test score had the Matthew/validation curve picked the epoch (old rule)
+        sel_epoch = best_epoch
+        model.load_state_dict(torch.load(best_path, map_location=device))
+        p_sel, y_sel = predict(model, loaders["test"], device)
+        diag_val_selected = summarize(y_sel, p_sel.argmax(1))
+        swa_apply(model, swa_avg)
+        if use_fast:
+            bn_loader = FastBatches(ds["train"], args.batch_size, False, device, augment=False)
+        else:
+            import copy
+
+            plain = copy.copy(ds["train"])
+            plain.augment = False  # also switches the context dropout off
+            bn_loader = DataLoader(plain, batch_size=args.batch_size, shuffle=False, num_workers=args.workers)
+        nb = recompute_bn(model, bn_loader, device, use_amp)
+        atomic_save(model.state_dict(), best_path)
+        swa_val = summarize(*(lambda pr: (pr[1], pr[0].argmax(1)))(predict(model, loaders["val"], device))) \
+            if len(ds["val"]) else None
+        best = swa_val["macro_f1"] if swa_val else 0.0
+        best_epoch = f"swa {swa_from}-{args.epochs}"
+        swa_info = {"epochs": list(range(swa_from, args.epochs + 1)), "bn_batches": nb,
+                    "test_if_val_selected_epoch_DIAGNOSTIC": diag_val_selected,
+                    "val_selected_epoch_DIAGNOSTIC": sel_epoch}
     model.load_state_dict(torch.load(best_path, map_location=device))
     results = {"args": vars(args), "params_millions": count_params(model) / 1e6,
                "train_seconds": train_time, "best_val_macro_f1": best, "crop_size": ds["train"].side,
-               "best_epoch": best_epoch, "selection": "last epoch" if args.select_last else
-               ("val disasters: " + ", ".join(args.val_disasters) if args.val_disasters else "val tiles"),
+               "best_epoch": best_epoch, "selection": (f"SWA of epochs {swa_from}-{args.epochs}, BN recomputed on train"
+                                                        if swa_from else "last epoch" if args.select_last else
+               ("val disasters: " + ", ".join(args.val_disasters) if args.val_disasters else "val tiles")),
+               "swa": swa_info,
                "split_info": split_info, "class_weights": [float(v) for v in w], "epochs_log": history}
     utils = [h["gpu_util"] for h in history if h.get("gpu_util") is not None]
     if utils:
@@ -334,6 +429,9 @@ def main() -> None:
         probs, y = predict(model, loaders[split], device)
         pred = probs.argmax(1)
         results[split] = summarize(y, pred)
+        if split == "val":
+            np.savez_compressed(out / "val_predictions.npz", probs=probs, y=y, uid=ds["val"].uid,
+                                tile_id=ds["val"].tile_id)
         if split == "test":
             results["test_per_disaster"] = per_group(y, pred, ds["test"].disaster)
             np.savez_compressed(out / "test_predictions.npz", probs=probs, y=y,

@@ -97,7 +97,11 @@ class CropPairsCtx(CropPairs):
         return pre, post, c, y
 
 
-def context_matrix(data: dict, path: str, features: str = "log", mask_disasters=None) -> np.ndarray:
+FIRE_DISASTERS = ("santa-rosa-wildfire", "socal-fire")
+
+
+def context_matrix(data: dict, path: str, features: str = "log", mask_disasters=None,
+                   noperim: bool = False) -> np.ndarray:
     """Context for the shard rows, joined on tile/uid: [features..., missing flag].
 
     features "log" / "rank": the 3 GHSL population features (xbd_damage.ghsl).
@@ -114,6 +118,15 @@ def context_matrix(data: dict, path: str, features: str = "log", mask_disasters=
         m = keys.merge(ctx, on=["tile_id", "uid"], how="left")
         if len(m) != len(keys):
             raise ValueError("context file has duplicate buildings")
+        if noperim:
+            # wildfire perimeters are drawn around the burned area, close to a label proxy for the fires:
+            # treat the fires like the hazards we have no footprint for (terrain stays)
+            fire = np.isin(m["disaster"].to_numpy(), FIRE_DISASTERS)
+            for c in cols:
+                if c == "f_hz_missing":
+                    m.loc[fire, c] = 1.0
+                elif c.startswith("f_hz_"):
+                    m.loc[fire, c] = np.nan
         X = m[cols].to_numpy(dtype=np.float64)
         miss = np.isnan(X).all(1).astype(np.float64)
         if mask_disasters:
@@ -222,7 +235,8 @@ def make_datasets(shard_dir: str, test_disasters: list[str], val_frac: float = 0
             ds.y_clean = ds.y.copy()
             ds.y = adjacent_label_noise(ds.y, label_noise, seed + i)
     if context:
-        C = context_matrix(data, context["path"], context.get("features", "log"), context.get("mask_disasters"))
+        C = context_matrix(data, context["path"], context.get("features", "log"), context.get("mask_disasters"),
+                           noperim=context.get("noperim", False))
         tr = masks["train"] & (C[:, -1] == 0)
         # nan-aware so layers that only exist for some disasters work; NaN -> 0 = the training mean
         mu = np.nan_to_num(np.nanmean(C[tr, :-1], 0))

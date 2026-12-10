@@ -1437,3 +1437,105 @@ here was picked on any score.
   untested choice. On top of that it was kept after looking at test numbers. In the report it goes in
   as exploratory, with the leak warning next to the number. ResNet-50 (0.392, one seed) is in the same
   spot without the leak issue: kept after looking at test, never validated on matthew.
+
+## 30. Fixed epoch rule: 12 epochs + SWA of epochs 9-12 (written 10 Dec 2026, 18:40 Beirut, before any run that uses it)
+
+**Why.** With hurricane-matthew as the validation disaster (Section 29), the Matthew macro-F1 is almost
+flat across epochs (about 0.21-0.29 from epoch 1 to 10 in every run), and per-run selection picked
+epoch 1 in three runs. Choosing the epoch per run on a flat, noisy curve selects noise. The 64 px
+Matthew runs of 6 Dec showed the same thing (Spearman between Matthew and test ranking of epochs
+about -0.67 on michael).
+
+**Rule (applies to every run from now on, candidates and final models alike).**
+- Train a fixed 12 epochs with the cosine schedule (T_max = 12).
+- The model used is the SWA model: the plain average of the weights after epochs 9, 10, 11 and 12
+  (`--swa-last 4`), with the batch-norm statistics recomputed afterwards on the training data
+  (one pass, augmentation off, cumulative average). No per-run epoch selection.
+- Matthew is used only to compare *variants* (mean over seeds 0, 1, 2 of the SWA model's Matthew
+  macro-F1). The per-epoch Matthew and tile curves are still logged, and the test score the old
+  rule would have given (epoch with the best Matthew macro-F1) is stored as
+  `swa.test_if_val_selected_epoch_DIAGNOSTIC` in results.json. It is never used to choose anything.
+- The earlier per-epoch numbers (6 Dec runs, 10 Dec mask runs) stay in the report for transparency.
+
+**Implementation.** `train.py --swa-last K`: running mean of the float weights in float32 after each
+of the last K epochs (`swa_update`), stored in last.pt so a crashed run resumes with the average
+intact; at the end `swa_apply` + `recompute_bn` and the result is saved as best.pt.
+Tests: `tests/test_swa.py` (the average equals the mean of the snapshots, BN statistics equal the
+data statistics, a run killed inside the SWA window and resumed gives the same weights as an
+uninterrupted run, end-to-end run with resume). Fallback if this could not be made to work and
+tested within 1.5 h: fixed 10 epochs, last epoch. (Not needed if the tests pass; recorded in Section 31.)
+
+## 31. Final phase: candidates on Matthew, decision rule, final models (written 10 Dec 2026, 18:40 Beirut, before the Phase 1 runs)
+
+### 31.1 Base and candidates (Phase 1)
+
+Base per setting, already fixed by the 6 Dec rule: **michael -> post_only, fires -> early fusion**,
+ResNet-18 ImageNet, 64 px crops upsampled to 128, batch 64, AMP, sqrt class weights, AdamW 3e-4,
+hurricane-matthew as validation disaster (never trained on), tile validation recorded only
+(`--diag-tile-val`), the Section 30 epoch rule. Seeds 0, 1, 2. Run names `p1_<variant>_<setting>_s<seed>`.
+
+Each candidate changes ONE thing on top of the base:
+
+| id | change | compared against |
+|---|---|---|
+| C2 | `--class-weights inverse` instead of sqrt | base |
+| C1 | hazard / terrain context branch (`--context context_hazard.csv --context-features generic`, dropout 0.3) | base |
+| C1-noperim (fires only) | C1 with the wildfire perimeters treated as missing (`--context-noperim`) | base |
+| C3 | footprint mask channel on 96 px crops (`--mask`) | base on 96 px without the mask (`c96`) |
+| C4 | ResNet-50 backbone | base |
+
+Queue order (cheapest first, so a complete decision exists early): base -> C2 -> C1 (+ noperim) ->
+C3 (c96 base, then mask96) -> C4 -> the two missing no-floods seeds (old setup, Section 24).
+
+**Deviations from the written plan, decided before any Phase 1 result:**
+- The PC has only the 96 px crops (the 64 px shards are on the laptop). The 64 px shards for the
+  base, C1, C2 and C4 are made on the PC by downsampling the 96 px crops (`scripts/pc/derive_crops64.py`):
+  same window around the building, one extra bilinear step. They are not byte-identical to the
+  original 64 px shards, so the new base is compared with the old numbers only as a level, never paired.
+- `data/context_hazard.csv` is not on this PC. C1 / C1-noperim jobs are skipped by the queue until the
+  file is in `xbd_work\`; if it is still missing when Phase 2 is decided, C1 is reported as not run
+  (dropped, not "not kept").
+- The no-floods seeds 1 and 2 were reportedly run on the friend's laptop on 6 Dec, but their
+  results.json files are not available here, so they are added at the end of the queue (old setup,
+  10 epochs, tile validation, matthew in training, on the derived 64 px crops).
+- Crashes: this PC has random hard crashes of python.exe (0xC0000005 / 0xC0000409, also once a
+  `SystemError` inside the torchvision import, which points to memory instability, not to our code).
+  Each job gets 3 attempts in a row and a second pass of 3 at the end of the queue, each attempt
+  resuming from the last finished epoch. Resuming restores weights, optimiser, scheduler, AMP
+  scaler, RNG states and the SWA average, so a resumed run is the same experiment.
+
+### 31.2 Decision rule (Phase 2; uses ONLY Matthew numbers)
+
+For each setting separately (michael and fires may end with different configs):
+1. A candidate is **kept** if (a) its Matthew macro-F1, mean over seeds 0-2 of the SWA model, beats the
+   mean of its reference (base, or c96 for C3) by more than max(sd_candidate, sd_reference)
+   (sample sd over the 3 seeds), AND (b) at least 2 of its 3 seeds are above the reference mean.
+2. Fires: if C1 is kept, the final model uses C1-noperim if C1-noperim is also kept (safer, no
+   near-label feature). If only C1 with perimeters is kept, it is used but flagged in every table.
+3. If several candidates are kept: train the combination (all kept together), 3 seeds, Matthew
+   validation, same epoch rule. The combination is used if it beats the best single kept candidate
+   by the rule in 1 (the best single kept candidate = the highest Matthew mean); otherwise the best
+   single kept candidate is used. C3 in a combination means 96 px crops + mask.
+4. If nothing is kept: the final model is the base.
+5. If a candidate has fewer than 3 finished seeds when the decision is made, it is not kept
+   (most conservative; written down in the decision record).
+6. Test numbers of Phase 1 runs exist in their results.json (train.py always scores test), but the
+   decision script reads only `val` (Matthew) fields, and the Phase 1 test tables are generated only
+   after the decision is recorded here with date and time.
+
+### 31.3 Final models (Phase 3)
+
+The chosen config per setting is retrained with hurricane-matthew back in training (default tile
+split, the tile validation is then just a log), same epoch rule (12 epochs + SWA 9-12, no selection),
+seeds 0, 1, 2. Test is scored once per model and for:
+- each seed;
+- the 3-seed ensemble (mean of the softmax probabilities);
+- **the 3-seed ensemble + 4-way flip TTA (identity, horizontal flip, vertical flip, both), applied
+  identically to the pre crop, the post crop and the mask. This is the official final number,
+  decided now.**
+Reported: 4-class macro-F1, xView2 damage-F1 (harmonic mean), per-class F1 with support counts,
+ordinal MAE, accuracy, 3-class macro-F1 (no / damaged = minor + major / destroyed), ECE before and
+after ensembling, paired tile-bootstrap 95% CIs vs (b) the Phase 1 base with the new epoch rule. The
+comparison with (a) the old best models (old protocol) uses their reported numbers only (their
+predictions are not on this PC), so it is a level comparison without a paired CI.
+Fire results are always given with and without the perimeter features if C1 is in the final model.
