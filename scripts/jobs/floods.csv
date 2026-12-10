@@ -1,0 +1,9 @@
+name;model;setting;seed;shards;epochs;extra
+post_only_michael_s0;post_only;michael;0;crops64;10;
+siamese_michael_s0;siamese;michael;0;crops64;10;
+post_only_michael_s1;post_only;michael;1;crops64;10;
+siamese_michael_s1;siamese;michael;1;crops64;10;
+post_only_michael_s2;post_only;michael;2;crops64;10;
+siamese_michael_s2;siamese;michael;2;crops64;10;
+post_only_michael_nofloods_s0;post_only;michael;0;crops64;10;--exclude-train hurricane-harvey hurricane-florence midwest-flooding
+siamese_michael_nofloods_s0;siamese;michael;0;crops64;10;--exclude-train hurricane-harvey hurricane-florence midwest-flooding

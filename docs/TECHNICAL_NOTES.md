@@ -1566,3 +1566,10 @@ Fire results are always given with and without the perimeter features if C1 is i
   is flagged, kept in the tables, and the outlier is inspected. The thresholds were fixed here
   before any Phase 1 result existed. Test numbers enter only as a range check (bug detection),
   never into a decision.
+- **Flood hypothesis with 3 seeds (added 19:50, before any of these runs).** The no-floods test
+  (Section 24) needs its reference on the same crops for a paired CI, and the 6 Dec seeds 1-2 are not
+  on this PC. So the old setup (tile validation, 10 epochs, matthew in training, derived 64 px crops)
+  is run for post_only and siamese on michael, seeds 0-2, with and without the three flood disasters
+  (`floods.csv`, after the Phase 1 candidates). Reported: per-seed and ensemble macro-F1 and
+  major-damage F1, paired tile-bootstrap CI of (no floods - all). It answers a question; it decides
+  nothing.
