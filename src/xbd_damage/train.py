@@ -406,9 +406,13 @@ def main() -> None:
             raise RuntimeError(f"SWA averaged {swa_n} epochs, expected {args.swa_last}")
         # diagnostic only: the test score had the Matthew/validation curve picked the epoch (old rule)
         sel_epoch = best_epoch
-        model.load_state_dict(torch.load(best_path, map_location=device))
-        p_sel, y_sel = predict(model, loaders["test"], device)
-        diag_val_selected = summarize(y_sel, p_sel.argmax(1))
+        try:  # a crash (blue screen) right after a save can leave best.pt unreadable; the diagnostic is optional
+            model.load_state_dict(torch.load(best_path, map_location=device))
+            p_sel, y_sel = predict(model, loaders["test"], device)
+            diag_val_selected = summarize(y_sel, p_sel.argmax(1))
+        except Exception as e:
+            print("diagnostic (val-selected epoch) skipped:", e)
+            diag_val_selected, sel_epoch = None, None
         swa_apply(model, swa_avg)
         if use_fast:
             bn_loader = FastBatches(ds["train"], args.batch_size, False, device, augment=False)

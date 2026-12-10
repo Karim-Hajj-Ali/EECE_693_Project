@@ -1604,3 +1604,14 @@ are kept only as a reproducibility check (same code apart from the equivalent `m
 seeds; the differences come from non-deterministic GPU kernels). Phase 2 uses only runs whose code
 record shows the same commit and source hash, with git_dirty = false; `xbd_damage.sanity` lists the
 code versions it finds and flags any run without a record.
+
+### 31.6 Second blue screen, 10 Dec 20:16 (written 22:35, before any Phase 1 run on the merged code)
+
+The PC crashed again about 15 s after the switch of 31.5 had checked out the merged code. Every file
+written in those seconds was left as zero bytes (the whole working copy, including `train.py` and
+`resume.ps1`, which is also why the queue did not restart at the next sign-in). The push itself had
+completed (origin/matthew-val 89e2b86), so the working copy is rebuilt as a fresh clone from GitHub
+(the old folder is kept as `EECE_693_Project_broken_2015`), the virtual environment is moved over,
+and the full test suite runs before the queue restarts. `train.py` now also survives an unreadable
+best.pt in the optional diagnostic (`test_if_val_selected_epoch_DIAGNOSTIC` is then null). No run
+had started on the merged code, so all Phase 1 runs still use one commit.
