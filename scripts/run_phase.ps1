@@ -75,7 +75,7 @@ function Run-Job($j, $pass) {
     New-Item -ItemType Directory -Force $out | Out-Null
     "$PID $($me.StartTime.Ticks)" | Set-Content (Join-Path $out "claim.txt")
     $argList = @("-m", "xbd_damage.train", "--shards", (Join-Path $Data $j.shards), "--model", $j.model,
-                 "--test-disasters") + $tests[$j.setting] + @("--epochs", $j.epochs, "--upsample", "128",
+                 "--test-disasters") + $(if ($j.setting -like "test:*") { $j.setting.Substring(5) } else { $tests[$j.setting] }) + @("--epochs", $j.epochs, "--upsample", "128",
                  "--batch-size", "64", "--workers", "0", "--seed", $j.seed, "--out", $out, "--resume") + $extra
     $log = Join-Path $out "stdout.log"
     $t0 = Get-Date

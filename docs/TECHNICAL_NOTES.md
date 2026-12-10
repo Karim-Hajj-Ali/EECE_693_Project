@@ -1615,3 +1615,19 @@ completed (origin/matthew-val 89e2b86), so the working copy is rebuilt as a fres
 and the full test suite runs before the queue restarts. `train.py` now also survives an unreadable
 best.pt in the optional diagnostic (`test_if_val_selected_epoch_DIAGNOSTIC` is then null). No run
 had started on the merged code, so all Phase 1 runs still use one commit.
+
+### 31.7 A number comparable with the literature: leave-one-event-out (written 10 Dec 2026, 22:58 Beirut, before these runs)
+
+Published unseen-disaster results are mostly pooled over many held-out events (e.g. a 2026
+leave-one-event-out study: 4-class macro-F1 0.433 for a patch-only model, 0.503 with a neighbour graph
+and disaster conditioning, on all of xBD including the tier-3 events). Our michael / fires numbers are
+single hard events, so they cannot be set next to those. To have a comparable number we add one
+leave-one-event-out sweep with a fixed, pre-declared configuration: early fusion (pre and post stacked,
+the patch-only design), ResNet-18, 64 px crops, 12 epochs + SWA 9-12, seed 0, each of our 10 disasters
+held out once and everything else trained on (no validation is needed because nothing is selected;
+the 10% tiles are only logged). Reported: pooled 4-class macro-F1 over the 10 held-out events (all
+predictions together, as in that study), the mean of the per-event macro-F1, and per-event results.
+It chooses nothing and changes nothing in the final model. Differences that remain and are stated
+next to the comparison: 10 disasters capped at 10,000 buildings each (they use all of xBD including
+tier 3), different crop protocol, one seed. Runs after the Phase 1 candidates (`loeo.csv`; the Phase 3
+final models are inserted before it when Phase 2 is decided).
