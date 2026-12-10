@@ -1,0 +1,2 @@
+name;model;setting;seed;shards;epochs;extra
+siamese_mval_c96_michael_s2;siamese;michael;2;crops96;10;--val-disasters hurricane-matthew --diag-tile-val

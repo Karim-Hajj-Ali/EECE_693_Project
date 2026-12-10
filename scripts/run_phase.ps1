@@ -52,9 +52,21 @@ function Claimed-By-Other($out) {
     return ($p -and $p.StartTime.Ticks -eq [long]$parts[1])
 }
 
+function Valid-Result($out) {
+    # a blue screen can leave results.json full of zero bytes: such a run is moved away and redone
+    $f = Join-Path $out "results.json"
+    if (-not (Test-Path $f)) { return $false }
+    try { $r = Get-Content $f -Raw | ConvertFrom-Json; if ($null -ne $r.test.macro_f1) { return $true } } catch {}
+    $dst = Join-Path $Runs ("_failed\" + $j.name + "_" + (Get-Date -Format "yyyyMMdd_HHmmss"))
+    New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+    Move-Item $out $dst
+    Log "moved $($j.name) to $dst (results.json unreadable), running it again"
+    return $false
+}
+
 function Run-Job($j, $pass) {
     $out = Join-Path $Runs $j.name
-    if (Test-Path (Join-Path $out "results.json")) { Log "skip  $($j.name) (already done)"; return $true }
+    if (Valid-Result $out) { Log "skip  $($j.name) (already done)"; return $true }
     if (Claimed-By-Other $out) { Log "skip  $($j.name) (another queue is running it)"; return $true }
     $extra = @()
     if ($j.extra) { $extra = ($j.extra -replace "\{DATA\}", $Data).Split(" ", [StringSplitOptions]::RemoveEmptyEntries) }

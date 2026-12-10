@@ -83,7 +83,12 @@ Machine: desktop-grpe19d, RTX 4060 Ti 8 GB, 64 GB RAM. Plan written 10 Dec 18:50
 
 Drop order if behind: C4, combination, C1-noperim, SWA (-> 10 epochs, last epoch), no-floods seeds.
 
-- [ ] Phase 0: mask queue finished; SWA tested; rules written (Sections 30-31, 18:40); plan (this table)
+- [x] Phase 0 (done 19:38): mask runs finished (c96_michael_s2 lost to the 18:56 blue screen, rerun queued at the end);
+      SWA tested; rules written (Sections 30-31 at 18:40, 31.4 at 19:35); ResNet-50 probe: fits easily
+      (1.3 GB peak at batch 64 with AMP, no gradient accumulation needed), 51 ms/step vs 18-19 ms for
+      ResNet-18, so about 2.7x slower; a ResNet-18 base run takes about 6 min (25 s/epoch + evaluation).
+      Revised Phase 1 estimate: 30 ResNet-18 runs x 6 min + 6 ResNet-50 runs x 13 min + 4 no-floods runs
+      x 7 min = about 4.8 h -> about 00:30 Friday, C1 after that if the hazard file arrives.
 - [ ] Phase 1: 43 runs (queue `scripts/jobs/phase1.csv`)
 - [ ] Phase 2: decision recorded (reports/results/phase2_decision.md) before any Phase 1 test table
 - [ ] Phase 3: final models + single test evaluation with ensemble + TTA
