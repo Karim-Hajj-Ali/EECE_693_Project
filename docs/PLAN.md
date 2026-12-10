@@ -69,6 +69,26 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
 - A backbone pretrained on satellite imagery (SatMAE)
 - Better calibration of the final michael model (ECE 0.178), e.g. temperature scaling fitted on matthew
 
+## Final phase, 10-12 Dec 2026 (deadline Sat 12 Dec 18:00 Beirut; rules in TECHNICAL_NOTES 30-31)
+
+Machine: desktop-grpe19d, RTX 4060 Ti 8 GB, 64 GB RAM. Plan written 10 Dec 18:50.
+
+| phase | what | runs | estimate | target end |
+|---|---|---|---|---|
+| 0 | finish the 12 mask runs; SWA (`--swa-last 4`) + tests; derived 64 px crops; ResNet-50 probe; rules written | 5 left | 1 h | Thu 19:30 |
+| 1 | base, C2 inverse weights, C1 hazard (+ no-perimeter, fires), C3 mask 96 px (+ c96 reference), C4 ResNet-50, no-floods seeds 1-2; all 3 seeds x 2 settings, 12 epochs + SWA, Matthew validation | 43 | ~6 min per ResNet-18 run, ~12-15 per ResNet-50 run, +10% for crash retries: 6-7.5 h | Fri ~03:00 |
+| 2 | decision from Matthew only (`xbd_damage.decide`), recorded before any test table; combination run if 2+ candidates kept | 0-6 | 0.1-0.8 h | Fri ~04:00 |
+| 3 | final config per setting retrained with Matthew in training, 3 seeds, 12 ep + SWA; test once: per seed, ensemble, ensemble + 4-way flip TTA (official) | 6 | 1 h | Fri ~06:00 (target was Sat 12:00) |
+| 4 | report material, docs, 1-page summary | - | 6-8 h | Fri evening, at the latest Sat 12:00 |
+
+Drop order if behind: C4, combination, C1-noperim, SWA (-> 10 epochs, last epoch), no-floods seeds.
+
+- [ ] Phase 0: mask queue finished; SWA tested; rules written (Sections 30-31, 18:40); plan (this table)
+- [ ] Phase 1: 43 runs (queue `scripts/jobs/phase1.csv`)
+- [ ] Phase 2: decision recorded (reports/results/phase2_decision.md) before any Phase 1 test table
+- [ ] Phase 3: final models + single test evaluation with ensemble + TTA
+- [ ] Phase 4: final_results, val_protocol, floods, mask, professor's feedback, limitations, docs, summary
+
 ## Caveats to state honestly in the report
 
 - Synthetic data in `xbd_damage.synth` is for pipeline testing only; no reported number may come from it.
