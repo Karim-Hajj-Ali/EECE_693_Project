@@ -226,6 +226,9 @@ def main() -> None:
     ap.add_argument("--ordinal", action="store_true",
                     help="3 ordinal outputs P(damage > k), binary cross-entropy with the class weights; "
                          "class probabilities from the cumulative ones (models.ordinal_probs)")
+    ap.add_argument("--two-view", type=float, default=None,
+                    help="add a second, centred view keeping this fraction of the crop (0.8 on 1.5x crops = 1.2x "
+                         "window); both views share the encoder, features concatenated (TECHNICAL_NOTES 31.16)")
     ap.add_argument("--clahe", action="store_true",
                     help="CLAHE on the Lab lightness of every crop (clip 2.0, 4x4 tiles), all splits (fast loader)")
     ap.add_argument("--photometric", type=float, default=0.0,
@@ -331,6 +334,9 @@ def main() -> None:
     criterion = make_criterion(args, torch.tensor(w, dtype=torch.float32, device=device))
 
     n_out = 3 if args.ordinal else 4
+    views = (1.0, args.two_view) if args.two_view else (1.0,)
+    if args.two_view and args.context:
+        raise SystemExit("--two-view is not implemented with --context")
     if args.context:
         from .fusion import ContextFusion
 
@@ -338,7 +344,7 @@ def main() -> None:
                               backbone=args.backbone, mask=args.mask).to(device)
     else:
         model = build_model(args.model, not args.no_pretrained, n_out, args.upsample, args.backbone,
-                            mask=args.mask).to(device)
+                            mask=args.mask, views=views).to(device)
     model.ordinal = args.ordinal
     print(f"{args.model}: {count_params(model) / 1e6:.2f}M params, crops {ds['train'].side} px"
           + (", footprint mask channel" if args.mask else ""))
@@ -518,7 +524,8 @@ def main() -> None:
 
     if has_tiles and not args.context:
         # diagnostic only: what the test score would have been had the tile validation chosen the epoch
-        diag = build_model(args.model, False, n_out, args.upsample, args.backbone, mask=args.mask).to(device)
+        diag = build_model(args.model, False, n_out, args.upsample, args.backbone, mask=args.mask,
+                           views=views).to(device)
         diag.ordinal = args.ordinal  # same head as the trained model (3 cumulative logits for C6)
         diag.load_state_dict(torch.load(best_tiles_path, map_location=device))
         probs, y = predict(diag, loaders["test"], device)

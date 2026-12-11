@@ -4,6 +4,11 @@ post_only : post-disaster crop only             (answers "is the pre-disaster im
 early     : pre and post stacked as 6 channels  (early fusion)
 siamese   : shared encoder on pre and post, head sees [f_pre, f_post, |f_post - f_pre|] (late fusion)
 
+views     : (1.0,) by default. (1.0, 0.8) adds a second, tighter view of the same crop: the centre 80% of
+            each crop (for crops cut at 1.5x the building, that is a 1.2x window at full resolution).
+            Both views go through the SAME encoder; their pooled features are concatenated for the
+            head (TECHNICAL_NOTES 31.16). post_only and early only.
+
 mask=True : every image gets a 4th input channel with the footprint of the building being judged
             (crops.py --mask), so post_only / siamese read 4 channels and early reads 8. The new
             channel's first-layer weights start at ZERO, so at step 0 the network computes exactly
@@ -88,12 +93,33 @@ def _resnet18(pretrained: bool, in_ch: int = 3) -> tuple[nn.Module, int]:
     return _backbone("resnet18", pretrained, in_ch)
 
 
+def center_view(x: torch.Tensor, frac: float) -> torch.Tensor:
+    """Centre crop keeping ``frac`` of the side (frac=1 returns x)."""
+    if frac >= 1.0:
+        return x
+    side = x.shape[-1]
+    s = max(1, int(round(side * frac)))
+    o = (side - s) // 2
+    return x[..., o:o + s, o:o + s]
+
+
 class _Base(nn.Module):
-    def __init__(self, upsample: int | None, mask: bool = False):
+    def __init__(self, upsample: int | None, mask: bool = False, views: tuple = (1.0,)):
         super().__init__()
         self.upsample = upsample
         self.mask = mask
         self.in_ch_per_image = 3 + int(mask)
+        self.views = tuple(float(v) for v in views)
+
+    def _encode_views(self, x: torch.Tensor) -> torch.Tensor:
+        """Encoder features of every view, concatenated: (N, dim * len(views)). One encoder pass."""
+        if self.views == (1.0,):
+            return self.enc(self._up(x))
+        if not self.upsample:
+            raise ValueError("several views need --upsample (all views are resized to the same side)")
+        n = x.shape[0]
+        f = self.enc(torch.cat([self._up(center_view(x, v)) for v in self.views], dim=0))
+        return torch.cat(list(f.split(n, dim=0)), dim=1)
 
     def _up(self, x: torch.Tensor) -> torch.Tensor:
         if self.upsample and x.shape[-1] != self.upsample:
@@ -103,26 +129,26 @@ class _Base(nn.Module):
 
 class PostOnly(_Base):
     def __init__(self, pretrained: bool, num_classes: int, upsample: int | None, backbone: str = "resnet18",
-                 mask: bool = False):
-        super().__init__(upsample, mask)
+                 mask: bool = False, views: tuple = (1.0,)):
+        super().__init__(upsample, mask, views)
         self.enc, dim = _backbone(backbone, pretrained, mask=mask)
-        self.emb_dim = dim
-        self.head = nn.Linear(dim, num_classes)
+        self.emb_dim = dim * len(self.views)
+        self.head = nn.Linear(self.emb_dim, num_classes)
 
     def forward(self, pre, post):
-        return self.head(self.enc(self._up(post)))
+        return self.head(self._encode_views(post))
 
 
 class EarlyFusion(_Base):
     def __init__(self, pretrained: bool, num_classes: int, upsample: int | None, backbone: str = "resnet18",
-                 mask: bool = False):
-        super().__init__(upsample, mask)
+                 mask: bool = False, views: tuple = (1.0,)):
+        super().__init__(upsample, mask, views)
         self.enc, dim = _backbone(backbone, pretrained, in_ch=6, mask=mask)
-        self.emb_dim = dim
-        self.head = nn.Linear(dim, num_classes)
+        self.emb_dim = dim * len(self.views)
+        self.head = nn.Linear(self.emb_dim, num_classes)
 
     def forward(self, pre, post):
-        return self.head(self.enc(self._up(torch.cat([pre, post], dim=1))))
+        return self.head(self._encode_views(torch.cat([pre, post], dim=1)))
 
 
 class Siamese(_Base):
@@ -164,10 +190,15 @@ def to_probs(model: nn.Module, logits: torch.Tensor) -> torch.Tensor:
 
 
 def build_model(name: str, pretrained: bool = True, num_classes: int = 4,
-                upsample: int | None = None, backbone: str = "resnet18", mask: bool = False) -> nn.Module:
+                upsample: int | None = None, backbone: str = "resnet18", mask: bool = False,
+                views: tuple = (1.0,)) -> nn.Module:
     cls = {"post_only": PostOnly, "early": EarlyFusion, "siamese": Siamese}.get(name)
     if cls is None:
         raise ValueError(f"unknown model {name!r}; choose from {MODEL_NAMES}")
+    if tuple(views) != (1.0,):
+        if cls is Siamese:
+            raise ValueError("several views are implemented for post_only and early only")
+        return cls(pretrained, num_classes, upsample, backbone, mask, views=tuple(views))
     return cls(pretrained, num_classes, upsample, backbone, mask)
 
 

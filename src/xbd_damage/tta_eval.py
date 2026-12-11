@@ -49,8 +49,10 @@ def load(run: Path, device):
         if res.get("context_stats"):  # same scaling as in training (computed from training buildings)
             assert np.allclose(ds["context_stats"]["mean"], res["context_stats"]["mean"])
     else:
+        tv = a.get("two_view")
         model = build_model(a["model"], False, 3 if a.get("ordinal") else 4, a.get("upsample"),
-                            a.get("backbone", "resnet18"), mask=a.get("mask", False))
+                            a.get("backbone", "resnet18"), mask=a.get("mask", False),
+                            views=(1.0, tv) if tv else (1.0,))
     model.load_state_dict(torch.load(run / "best.pt", map_location=device))
     model.ordinal = bool(a.get("ordinal"))
     return model.to(device).eval(), ds["test"], a, res
