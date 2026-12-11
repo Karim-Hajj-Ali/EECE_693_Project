@@ -141,6 +141,28 @@ class Siamese(_Base):
         return self.head(torch.cat([f_pre, f_post, (f_post - f_pre).abs()], dim=1))
 
 
+def ordinal_probs(logits: torch.Tensor) -> torch.Tensor:
+    """Class probabilities from K-1 ordinal logits, logit_k = log-odds of P(damage > k).
+
+    The cumulative probabilities are made non-increasing (running minimum) so the class
+    probabilities P(y=0)=1-s_0, P(y=k)=s_(k-1)-s_k, P(y=K-1)=s_(K-2) are all >= 0 and sum to 1.
+    """
+    s = torch.sigmoid(logits.float())
+    s = torch.cummin(s, dim=1).values
+    one = torch.ones_like(s[:, :1])
+    zero = torch.zeros_like(s[:, :1])
+    upper = torch.cat([one, s], dim=1)
+    lower = torch.cat([s, zero], dim=1)
+    return (upper - lower).clamp_min(0)
+
+
+def to_probs(model: nn.Module, logits: torch.Tensor) -> torch.Tensor:
+    """Softmax for the usual 4-logit head, ordinal_probs for a model trained with --ordinal."""
+    if getattr(model, "ordinal", False):
+        return ordinal_probs(logits)
+    return torch.softmax(logits.float(), dim=1)
+
+
 def build_model(name: str, pretrained: bool = True, num_classes: int = 4,
                 upsample: int | None = None, backbone: str = "resnet18", mask: bool = False) -> nn.Module:
     cls = {"post_only": PostOnly, "early": EarlyFusion, "siamese": Siamese}.get(name)

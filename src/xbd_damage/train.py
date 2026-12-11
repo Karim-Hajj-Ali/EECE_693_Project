@@ -19,12 +19,41 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 from .datasets import make_datasets
 from .metrics import per_group, summarize
-from .models import BACKBONES, MODEL_NAMES, build_model, count_flops, count_params
+from .models import BACKBONES, MODEL_NAMES, build_model, count_flops, count_params, to_probs
 from .utils import save_json, seed_everything, tqdm
+
+
+def make_criterion(args, w: torch.Tensor):
+    """CE (default), class-weighted focal loss, or the ordinal binary loss; all use the class weights w.
+
+    Weighted losses are normalised by the sum of the weights in the batch, as nn.CrossEntropyLoss(weight=)
+    does, so the loss scale stays comparable.
+    """
+    if args.ordinal:
+        if args.loss != "ce":
+            raise SystemExit("--ordinal uses its own binary loss; combine it with --loss ce")
+        k = torch.arange(3, device=w.device)
+
+        def ordinal_loss(logits, y):
+            t = (y[:, None] > k[None]).float()
+            per = F.binary_cross_entropy_with_logits(logits.float(), t, reduction="none").sum(1)
+            wy = w[y]
+            return (wy * per).sum() / wy.sum()
+        return ordinal_loss
+    if args.loss == "focal":
+        g = args.focal_gamma
+
+        def focal(logits, y):
+            logp = F.log_softmax(logits.float(), dim=1).gather(1, y[:, None]).squeeze(1)
+            wy = w[y]
+            return (wy * (1 - logp.exp()).pow(g) * -logp).sum() / wy.sum()
+        return focal
+    return nn.CrossEntropyLoss(weight=w)
 
 
 def code_info() -> dict:
@@ -172,7 +201,7 @@ def predict(model, loader, device):
     probs, ys = [], []
     for *xs, y in loader:
         logits = model(*(x.to(device) for x in xs))
-        probs.append(torch.softmax(logits.float(), dim=1).cpu().numpy())
+        probs.append(to_probs(model, logits).cpu().numpy())
         ys.append(y.numpy())
     return np.concatenate(probs), np.concatenate(ys)
 
@@ -191,6 +220,15 @@ def main() -> None:
     ap.add_argument("--upsample", type=int, default=None, help="resize crops to this side before the CNN (e.g. 128)")
     ap.add_argument("--no-pretrained", action="store_true")
     ap.add_argument("--class-weights", choices=["none", "sqrt", "inverse"], default="sqrt")
+    ap.add_argument("--loss", choices=["ce", "focal"], default="ce",
+                    help="focal: class-weighted focal loss (Lin et al. 2017) with --focal-gamma")
+    ap.add_argument("--focal-gamma", type=float, default=2.0)
+    ap.add_argument("--ordinal", action="store_true",
+                    help="3 ordinal outputs P(damage > k), binary cross-entropy with the class weights; "
+                         "class probabilities from the cumulative ones (models.ordinal_probs)")
+    ap.add_argument("--photometric", type=float, default=0.0,
+                    help="mild brightness/contrast jitter of this strength (e.g. 0.1), independent for pre and "
+                         "post, training batches only (fast loader)")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--max-steps", type=int, default=None, help="stop each epoch early (smoke tests)")
     ap.add_argument("--seed", type=int, default=0)
@@ -271,7 +309,8 @@ def main() -> None:
     if use_fast:
         from .batches import FastBatches
 
-        mk = lambda d, shuffle: FastBatches(d, args.batch_size, shuffle, device)
+        mk = lambda d, shuffle: FastBatches(d, args.batch_size, shuffle, device,
+                                            photometric=args.photometric if shuffle else 0.0)
     else:
         mk = lambda d, shuffle: DataLoader(d, batch_size=args.batch_size, shuffle=shuffle,
                                            num_workers=args.workers, pin_memory=device.type == "cuda")
@@ -285,16 +324,20 @@ def main() -> None:
         w = (1.0 / np.maximum(counts, 1)) ** (0.5 if args.class_weights == "sqrt" else 1.0)
         w = w / w.sum() * 4
     print("train class counts:", counts.astype(int).tolist(), "loss weights:", np.round(w, 2).tolist())
-    criterion = nn.CrossEntropyLoss(weight=torch.tensor(w, dtype=torch.float32, device=device))
+    if args.photometric and not use_fast:
+        raise SystemExit("--photometric needs the fast loader (no --context, --loader fast)")
+    criterion = make_criterion(args, torch.tensor(w, dtype=torch.float32, device=device))
 
+    n_out = 3 if args.ordinal else 4
     if args.context:
         from .fusion import ContextFusion
 
-        model = ContextFusion(args.model, ds["train"].ctx.shape[1], not args.no_pretrained, 4, args.upsample,
+        model = ContextFusion(args.model, ds["train"].ctx.shape[1], not args.no_pretrained, n_out, args.upsample,
                               backbone=args.backbone, mask=args.mask).to(device)
     else:
-        model = build_model(args.model, not args.no_pretrained, 4, args.upsample, args.backbone,
+        model = build_model(args.model, not args.no_pretrained, n_out, args.upsample, args.backbone,
                             mask=args.mask).to(device)
+    model.ordinal = args.ordinal
     print(f"{args.model}: {count_params(model) / 1e6:.2f}M params, crops {ds['train'].side} px"
           + (", footprint mask channel" if args.mask else ""))
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)

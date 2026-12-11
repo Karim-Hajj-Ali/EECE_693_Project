@@ -39,11 +39,24 @@ $Data = (Resolve-Path $Data).Path
 if (-not $Runs) { $Runs = Join-Path $Data "runs" }
 New-Item -ItemType Directory -Force $Runs | Out-Null
 $tests = @{ michael = @("hurricane-michael"); fires = @("santa-rosa-wildfire", "socal-fire") }
-$list = Import-Csv $Jobs -Delimiter ";"
+# lines starting with '#' are directives: #repo=<folder> runs the jobs from that checkout (its src\)
+$RepoDir = (Get-Location).Path
+$raw = Get-Content $Jobs
+$Require = $null
+foreach ($d in ($raw | Where-Object { $_ -like "#*" })) {
+    if ($d -match "^#repo=(.+)$") { $RepoDir = $Matches[1].Trim() }
+    if ($d -match "^#require=(.+)$") { $Require = $Matches[1].Trim() }   # e.g. a tests-passed marker
+}
+$list = ($raw | Where-Object { $_ -notlike "#*" -and $_.Trim() }) | ConvertFrom-Csv -Delimiter ";"
+if ($Require -and -not (Test-Path $Require)) {
+    "[$(Get-Date -Format s)] list $Jobs NOT run: $Require missing" | Add-Content (Join-Path $Runs "queue_skipped.log")
+    exit 0
+}
+Set-Location $RepoDir
 $status = Join-Path $Runs ("queue_" + [IO.Path]::GetFileNameWithoutExtension($Jobs) + ".log")
 function Log($msg) { "[$(Get-Date -Format s)] $msg" | Add-Content $status; Write-Host $msg }
 $me = Get-Process -Id $PID
-Log "queue '$Jobs' started, $($list.Count) jobs, pid $PID"
+Log "queue '$Jobs' started, $($list.Count) jobs, pid $PID, code from $RepoDir"
 
 function Claimed-By-Other($out) {
     # claim.txt = "<pid> <process start time ticks>": a reused pid (another program) does not count

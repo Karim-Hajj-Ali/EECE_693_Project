@@ -1,0 +1,27 @@
+#repo=C:\Users\user\Documents\EECE693\EECE_693_Project_B
+#require=C:\Users\user\Documents\EECE693\EECE_693_Project_B\TESTS_PASSED.txt
+name;model;setting;seed;shards;epochs;extra
+p1b_base_michael_s0;post_only;michael;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val
+p1b_base_fires_s0;early;fires;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val
+p1b_base_michael_s1;post_only;michael;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val
+p1b_base_fires_s1;early;fires;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val
+p1b_base_michael_s2;post_only;michael;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val
+p1b_base_fires_s2;early;fires;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val
+p1b_c5focal_michael_s0;post_only;michael;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --loss focal --focal-gamma 2.0
+p1b_c5focal_fires_s0;early;fires;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --loss focal --focal-gamma 2.0
+p1b_c5focal_michael_s1;post_only;michael;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --loss focal --focal-gamma 2.0
+p1b_c5focal_fires_s1;early;fires;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --loss focal --focal-gamma 2.0
+p1b_c5focal_michael_s2;post_only;michael;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --loss focal --focal-gamma 2.0
+p1b_c5focal_fires_s2;early;fires;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --loss focal --focal-gamma 2.0
+p1b_c6ord_michael_s0;post_only;michael;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --ordinal
+p1b_c6ord_fires_s0;early;fires;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --ordinal
+p1b_c6ord_michael_s1;post_only;michael;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --ordinal
+p1b_c6ord_fires_s1;early;fires;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --ordinal
+p1b_c6ord_michael_s2;post_only;michael;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --ordinal
+p1b_c6ord_fires_s2;early;fires;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --ordinal
+p1b_c7photo_michael_s0;post_only;michael;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --photometric 0.1
+p1b_c7photo_fires_s0;early;fires;0;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --photometric 0.1
+p1b_c7photo_michael_s1;post_only;michael;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --photometric 0.1
+p1b_c7photo_fires_s1;early;fires;1;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --photometric 0.1
+p1b_c7photo_michael_s2;post_only;michael;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --photometric 0.1
+p1b_c7photo_fires_s2;early;fires;2;crops64;12;--swa-last 4 --val-disasters hurricane-matthew --diag-tile-val --photometric 0.1

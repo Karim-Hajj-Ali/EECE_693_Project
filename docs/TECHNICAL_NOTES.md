@@ -1631,3 +1631,43 @@ It chooses nothing and changes nothing in the final model. Differences that rema
 next to the comparison: 10 disasters capped at 10,000 buildings each (they use all of xBD including
 tier 3), different crop protocol, one seed. Runs after the Phase 1 candidates (`loeo.csv`; the Phase 3
 final models are inserted before it when Phase 2 is decided).
+
+### 31.8 Second group of candidates, aimed at minor vs major (written 11 Dec 2026, 03:36 Beirut, before these runs)
+
+Ten ideas were proposed on 11 Dec for the weak minor / major classes. Triage, by what already exists
+and what can plausibly help in the time left:
+
+| idea | status | decision |
+|---|---|---|
+| siamese fusion [F_pre, F_post, abs(F_post - F_pre)] | already our `siamese` model; compared on Matthew on 6 Dec (Section 29) | not rerun |
+| sqrt inverse-frequency class weights | already the default of every run | not rerun |
+| inverse-frequency weights | C2 of Phase 1 | done |
+| focal loss, gamma = 2 | new | **C5** |
+| ordinal classification | new | **C6** |
+| attention fusion | new model family; with 64-96 px crops and our data size, little expected beyond the abs-difference siamese head; days of work to validate | future work |
+| building-centred crops with context | already: every crop is a square 1.5 x the building's larger side, centred on it (crops.py); footprint mask = C3 | done |
+| synchronized geometric augmentation | already: same flip / rot90 for pre, post, mask (batches.dihedral) | done |
+| mild brightness / contrast jitter | new; can help across disasters (different sensors, sun, haze) | **C7** |
+| CLAHE | a fixed contrast re-mapping of every image; overlaps with C7 and the ImageNet normalisation; adds a dependency and a data rebuild | not run |
+| multi-scale features | 64 vs 96 px input is in Phase 1 (base vs C3 reference); a feature pyramid is a new architecture | future work |
+| contrastive auxiliary loss | needs pair / batch design and tuning of a second loss weight; uncertain on 4 classes with label noise | future work |
+| hard-example mining | focal loss is the soft, standard form of it (C5); explicit mining of minor/major confusions would push the model at the most ambiguous labels | covered by C5 |
+
+**Definitions (one change each on top of the base: michael post_only, fires early, 64 px, sqrt
+weights, 12 epochs + SWA 9-12, Matthew validation, seeds 0-2):**
+- **C5 focal:** loss = sum_i w_{y_i} (1 - p_{i,y_i})^2 (-log p_{i,y_i}) / sum_i w_{y_i}, same sqrt
+  class weights, gamma = 2.0 fixed (not tuned).
+- **C6 ordinal:** 3 outputs = log-odds of P(damage > k), k = 0, 1, 2; loss = class-weighted sum of
+  the three binary cross-entropies; class probabilities from the cumulative ones made non-increasing
+  (models.ordinal_probs); prediction = most likely class, so the metrics and TTA are unchanged.
+- **C7 photometric:** brightness factor and contrast factor each ~ U(0.9, 1.1), drawn independently
+  for the pre and the post image of each training building (strength 0.1, fixed); geometry and the
+  mask are untouched.
+
+**Same code for each comparison.** These options are a new commit. The Phase 1 runs of 31.1 stay on
+d90fb46. The new candidates run from a second, clean checkout at the new commit, together with a
+rerun of the base there (`p1b_base`, 3 seeds x 2 settings), and each new candidate is compared only
+with `p1b_base` (same commit). The keep rule is 31.2 unchanged. Because more candidates mean more
+chances that one passes by luck, the number of candidates tried (C1, C1-noperim, C2, C3, C4, C5,
+C6, C7) is reported next to the decision; the rule (gain > larger seed sd AND 2 of 3 seeds above
+the reference mean) was fixed before any of them ran.

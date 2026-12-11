@@ -25,7 +25,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from .datasets import make_datasets
-from .models import build_model
+from .models import build_model, to_probs
 
 FLIPS = ((), (-1,), (-2,), (-1, -2))
 
@@ -44,14 +44,15 @@ def load(run: Path, device):
     if ctx:
         from .fusion import ContextFusion
 
-        model = ContextFusion(a["model"], ds["train"].ctx.shape[1], False, 4, a.get("upsample"),
+        model = ContextFusion(a["model"], ds["train"].ctx.shape[1], False, 3 if a.get("ordinal") else 4, a.get("upsample"),
                               backbone=a.get("backbone", "resnet18"), mask=a.get("mask", False))
         if res.get("context_stats"):  # same scaling as in training (computed from training buildings)
             assert np.allclose(ds["context_stats"]["mean"], res["context_stats"]["mean"])
     else:
-        model = build_model(a["model"], False, 4, a.get("upsample"), a.get("backbone", "resnet18"),
-                            mask=a.get("mask", False))
+        model = build_model(a["model"], False, 3 if a.get("ordinal") else 4, a.get("upsample"),
+                            a.get("backbone", "resnet18"), mask=a.get("mask", False))
     model.load_state_dict(torch.load(run / "best.pt", map_location=device))
+    model.ordinal = bool(a.get("ordinal"))
     return model.to(device).eval(), ds["test"], a, res
 
 
@@ -77,7 +78,7 @@ def predict(model, test, device, mask_zero: bool = False, use_mask: bool = False
         for i, dims in enumerate(FLIPS):
             a, b = (pre.flip(dims), post.flip(dims)) if dims else (pre, post)
             with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
-                p = torch.softmax(model(a, b, *rest).float(), 1)
+                p = to_probs(model, model(a, b, *rest))
             if i == 0:
                 p_plain.append(p.cpu().numpy())
             acc = acc + p

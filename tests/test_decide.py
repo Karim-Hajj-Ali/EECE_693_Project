@@ -43,3 +43,15 @@ def test_never_reads_test_numbers(tmp_path):
         _run(tmp_path, f"p1_base_michael_s{s}", 0.25 + s / 100, test=0.0)
         _run(tmp_path, f"p1_c2inv_michael_s{s}", 0.25 + s / 100, test=1.0)
     assert decide(tmp_path)["settings"]["michael"]["choice"] == "base"
+
+
+def test_second_group_is_compared_with_its_own_base(tmp_path):
+    for k in ("michael", "fires"):
+        for s, v in enumerate((0.25, 0.26, 0.24)):
+            _run(tmp_path, f"p1_base_{k}_s{s}", v)
+        for s, v in enumerate((0.20, 0.21, 0.19)):       # base rerun on the new commit is lower here
+            _run(tmp_path, f"p1b_base_{k}_s{s}", v)
+        for s, v in enumerate((0.25, 0.26, 0.24)):       # beats p1b_base, equals p1_base
+            _run(tmp_path, f"p1b_c5focal_{k}_s{s}", v)
+    d = decide(tmp_path)["settings"]["michael"]
+    assert d["candidates"]["c5focal"]["reference"] == "b:base" and d["candidates"]["c5focal"]["kept"]

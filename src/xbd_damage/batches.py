@@ -43,6 +43,22 @@ def dihedral(x: torch.Tensor, gen: torch.Generator | None = None) -> torch.Tenso
     return out
 
 
+def photometric_jitter(rgb: torch.Tensor, strength: float) -> torch.Tensor:
+    """Mild brightness and contrast change, drawn INDEPENDENTLY for the pre and the post image.
+
+    rgb: (B, 2, 3, S, S) in [0, 1]. Brightness multiplies by b ~ U(1-s, 1+s); contrast scales the
+    deviation from the image mean by c ~ U(1-s, 1+s). Pre and post images of a real pair come from
+    different acquisitions (sun, haze, sensor), so the two get different draws; geometry stays
+    identical (dihedral() above). The footprint mask channel is never touched.
+    """
+    b, n = rgb.shape[:2]
+    r = torch.rand(2, b, n, 1, 1, 1)  # CPU torch RNG: seeded and restored on resume like the rest
+    bright = (1 - strength + 2 * strength * r[0]).to(rgb.device)
+    contr = (1 - strength + 2 * strength * r[1]).to(rgb.device)
+    mean = rgb.mean(dim=(2, 3, 4), keepdim=True)
+    return ((rgb - mean) * contr + mean).mul_(bright).clamp_(0, 1)
+
+
 class FastBatches:
     """Iterable of (pre, post, y) like a DataLoader over a CropPairs dataset (not for context runs).
 
@@ -52,12 +68,13 @@ class FastBatches:
     """
 
     def __init__(self, ds, batch_size: int, shuffle: bool, device: torch.device, augment: bool | None = None,
-                 prefetch: int = 3):
+                 prefetch: int = 3, photometric: float = 0.0):
         if hasattr(ds, "ctx"):
             raise TypeError("FastBatches does not handle context datasets; use the DataLoader")
         self.ds, self.bs, self.shuffle, self.device = ds, batch_size, shuffle, device
         self.augment = ds.augment if augment is None else augment
         self.prefetch = prefetch
+        self.photometric = photometric if self.augment else 0.0
         self.pin = device.type == "cuda"
         self.mean = MEAN.to(device)
         self.std = STD.to(device)
@@ -122,5 +139,7 @@ class FastBatches:
             x = torch.cat([x, m[:, None, None].expand(-1, 2, 1, -1, -1)], dim=2)  # (B, 2, 4, S, S)
         if self.augment:
             x = dihedral(x)
+        if self.photometric:
+            x[:, :, :3] = photometric_jitter(x[:, :, :3], self.photometric)
         x[:, :, :3] = (x[:, :, :3] - self.mean) / self.std
         return x[:, 0], x[:, 1], y
