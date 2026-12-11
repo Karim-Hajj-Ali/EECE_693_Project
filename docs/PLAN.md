@@ -54,7 +54,7 @@ Project: EECE 693 term project, topic 1 (post-disaster building damage assessmen
       then `xbd_damage.footprint_analysis` by building size and crowding (TECHNICAL_NOTES Section 28)
 - [x] Uncertainty: 3-seed deep ensembles, ECE / NLL / Brier, reliability and risk-coverage (Section 16)
 - [x] Failure analysis by building size, tile edge and image metadata (Section 18)
-- [ ] Human evaluation: all three of us label the 120 buildings in `reports/human_eval/label_buildings.html` (see `STAGE2_RESULTS.md`)
+- [-] (dropped 12 Dec, no time) Human evaluation: all three of us label the 120 buildings in `reports/human_eval/label_buildings.html` (see `STAGE2_RESULTS.md`)
 - [ ] Optional: footprint localisation with a segmentation network
 - [ ] Gantt chart and per-member contribution table for the report
 
@@ -97,7 +97,7 @@ Drop order if behind: C4, combination, C1-noperim, SWA (-> 10 epochs, last epoch
 - [x] Tier 3 data experiment: T1 (michael kept, fires not kept on Matthew), T2 full-data michael 0.470 (31.12/31.15)
 - [x] Leave-one-event-out sweep: pooled 0.411 (`loeo_results.md`)
 - [ ] Experts track: step 1 two views (31.16, running), step 2 wind expert (rule before it runs)
-- [ ] Human evaluation of the 120 buildings would show how often people disagree on no-damage vs minor
+- [-] Human evaluation of the 120 buildings: dropped on 12 Dec (no time); label ambiguity is argued from the confusion structure and the literature instead
 
 ## Caveats to state honestly in the report
 
