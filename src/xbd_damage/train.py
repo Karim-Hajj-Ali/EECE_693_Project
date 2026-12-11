@@ -226,6 +226,8 @@ def main() -> None:
     ap.add_argument("--ordinal", action="store_true",
                     help="3 ordinal outputs P(damage > k), binary cross-entropy with the class weights; "
                          "class probabilities from the cumulative ones (models.ordinal_probs)")
+    ap.add_argument("--clahe", action="store_true",
+                    help="CLAHE on the Lab lightness of every crop (clip 2.0, 4x4 tiles), all splits (fast loader)")
     ap.add_argument("--photometric", type=float, default=0.0,
                     help="mild brightness/contrast jitter of this strength (e.g. 0.1), independent for pre and "
                          "post, training batches only (fast loader)")
@@ -309,7 +311,7 @@ def main() -> None:
     if use_fast:
         from .batches import FastBatches
 
-        mk = lambda d, shuffle: FastBatches(d, args.batch_size, shuffle, device,
+        mk = lambda d, shuffle: FastBatches(d, args.batch_size, shuffle, device, clahe=args.clahe,
                                             photometric=args.photometric if shuffle else 0.0)
     else:
         mk = lambda d, shuffle: DataLoader(d, batch_size=args.batch_size, shuffle=shuffle,
@@ -324,8 +326,8 @@ def main() -> None:
         w = (1.0 / np.maximum(counts, 1)) ** (0.5 if args.class_weights == "sqrt" else 1.0)
         w = w / w.sum() * 4
     print("train class counts:", counts.astype(int).tolist(), "loss weights:", np.round(w, 2).tolist())
-    if args.photometric and not use_fast:
-        raise SystemExit("--photometric needs the fast loader (no --context, --loader fast)")
+    if (args.photometric or args.clahe) and not use_fast:
+        raise SystemExit("--photometric / --clahe need the fast loader (no --context, --loader fast)")
     criterion = make_criterion(args, torch.tensor(w, dtype=torch.float32, device=device))
 
     n_out = 3 if args.ordinal else 4
@@ -458,7 +460,7 @@ def main() -> None:
             diag_val_selected, sel_epoch = None, None
         swa_apply(model, swa_avg)
         if use_fast:
-            bn_loader = FastBatches(ds["train"], args.batch_size, False, device, augment=False)
+            bn_loader = FastBatches(ds["train"], args.batch_size, False, device, augment=False, clahe=args.clahe)
         else:
             import copy
 

@@ -69,8 +69,22 @@ def _shards(tmp_path):
     return out
 
 
-@pytest.mark.parametrize("extra", [["--loss", "focal"], ["--ordinal"], ["--photometric", "0.1"]])
+def test_clahe_keeps_shape_and_colour_and_raises_contrast():
+    pytest.importorskip("cv2")
+    from xbd_damage.batches import clahe_rgb
+
+    rng = np.random.default_rng(0)
+    low = (100 + rng.integers(0, 20, (3, 2, 64, 64, 1))).repeat(3, -1).astype(np.uint8)  # flat grey
+    out = clahe_rgb(low)
+    assert out.shape == low.shape and out.dtype == np.uint8
+    assert out.std() > low.std()                      # local contrast stretched
+    assert np.abs(out[..., 0].astype(int) - out[..., 1]).max() <= 2   # grey stays grey
+
+
+@pytest.mark.parametrize("extra", [["--loss", "focal"], ["--ordinal"], ["--photometric", "0.1"], ["--clahe"]])
 def test_end_to_end(tmp_path, extra):
+    if "--clahe" in extra:
+        pytest.importorskip("cv2")
     shards = _shards(tmp_path)
     out = tmp_path / "run"
     cmd = [sys.executable, "-m", "xbd_damage.train", "--shards", str(shards), "--model", "early",

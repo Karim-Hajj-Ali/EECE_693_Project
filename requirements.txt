@@ -10,3 +10,4 @@ pytest
 # only for the population context (xbd_damage.ghsl); everything else runs without them
 rasterio
 pyproj
+opencv-python-headless

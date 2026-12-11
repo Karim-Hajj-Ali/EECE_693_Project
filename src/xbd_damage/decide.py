@@ -22,14 +22,14 @@ SETTINGS = ("michael", "fires")
 # candidate -> reference it is compared against
 CANDIDATES = {"c2inv": "base", "c1hz": "base", "c1hznp": "base", "mask96": "c96", "r50": "base",
               # second group (TECHNICAL_NOTES 31.8): run from a later commit, compared with the base rerun there
-              "c5focal": "b:base", "c6ord": "b:base", "c7photo": "b:base"}
+              "c5focal": "b:base", "c6ord": "b:base", "c7photo": "b:base", "c8clahe": "b:base"}
 
 
 def _split(v: str) -> tuple[str, str]:
     """'b:base' -> ('p1b', 'base'); 'c5focal' -> ('p1b', 'c5focal'); 'c2inv' -> ('p1', 'c2inv')."""
     if v.startswith("b:"):
         return "p1b", v[2:]
-    return ("p1b", v) if v in ("c5focal", "c6ord", "c7photo") else ("p1", v)
+    return ("p1b", v) if v in ("c5focal", "c6ord", "c7photo", "c8clahe") else ("p1", v)
 SEEDS = (0, 1, 2)
 
 

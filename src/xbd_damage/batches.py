@@ -43,6 +43,25 @@ def dihedral(x: torch.Tensor, gen: torch.Generator | None = None) -> torch.Tenso
     return out
 
 
+def clahe_rgb(x: np.ndarray, clip: float = 2.0, grid: int = 4) -> np.ndarray:
+    """CLAHE on the lightness channel (CIE Lab) of every uint8 RGB image in x (..., S, S, 3).
+
+    Contrast-limited adaptive histogram equalisation (OpenCV), clip limit 2.0, a grid x grid tile
+    layout (4 x 4 on a 64 px crop = 16 px tiles); colour (a, b) is left as it is. Applied identically
+    to pre and post images and to every split, so it is preprocessing, not augmentation.
+    """
+    import cv2
+
+    op = cv2.createCLAHE(clipLimit=clip, tileGridSize=(grid, grid))
+    flat = x.reshape(-1, *x.shape[-3:])
+    out = np.empty_like(flat)
+    for i, im in enumerate(flat):
+        lab = cv2.cvtColor(im, cv2.COLOR_RGB2LAB)
+        lab[..., 0] = op.apply(lab[..., 0])
+        out[i] = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+    return out.reshape(x.shape)
+
+
 def photometric_jitter(rgb: torch.Tensor, strength: float) -> torch.Tensor:
     """Mild brightness and contrast change, drawn INDEPENDENTLY for the pre and the post image.
 
@@ -68,13 +87,14 @@ class FastBatches:
     """
 
     def __init__(self, ds, batch_size: int, shuffle: bool, device: torch.device, augment: bool | None = None,
-                 prefetch: int = 3, photometric: float = 0.0):
+                 prefetch: int = 3, photometric: float = 0.0, clahe: bool = False):
         if hasattr(ds, "ctx"):
             raise TypeError("FastBatches does not handle context datasets; use the DataLoader")
         self.ds, self.bs, self.shuffle, self.device = ds, batch_size, shuffle, device
         self.augment = ds.augment if augment is None else augment
         self.prefetch = prefetch
         self.photometric = photometric if self.augment else 0.0
+        self.clahe = clahe  # preprocessing: applied to every split alike
         self.pin = device.type == "cuda"
         self.mean = MEAN.to(device)
         self.std = STD.to(device)
@@ -89,7 +109,10 @@ class FastBatches:
             if self.shuffle:
                 sel = np.sort(sel)  # sorted rows read faster (memmap); the order inside a batch does not matter
             rows = ds.idx[sel]
-            x = torch.from_numpy(np.ascontiguousarray(ds._X[rows]))  # (B, 2, S, S, 3) uint8
+            xn = np.ascontiguousarray(ds._X[rows])  # (B, 2, S, S, 3) uint8
+            if self.clahe:
+                xn = clahe_rgb(xn)
+            x = torch.from_numpy(xn)
             m = torch.from_numpy(np.ascontiguousarray(ds._M[rows])) if ds.use_mask else None  # (B, S, S)
             y = torch.from_numpy(np.asarray(ds.y[sel], dtype=np.int64))
             if self.pin:

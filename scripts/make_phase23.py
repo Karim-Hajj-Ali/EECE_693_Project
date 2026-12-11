@@ -19,8 +19,9 @@ ARGS = {"c2inv": "--class-weights inverse",
         "r50": "--backbone resnet50",
         "c5focal": "--loss focal --focal-gamma 2.0",
         "c6ord": "--ordinal",
-        "c7photo": "--photometric 0.1"}
-CLASH = [("c5focal", "c6ord"), ("c7photo", "c1hz"), ("c7photo", "c1hznp")]
+        "c7photo": "--photometric 0.1",
+        "c8clahe": "--clahe"}
+CLASH = [("c5focal", "c6ord"), ("c7photo", "c1hz"), ("c7photo", "c1hznp"), ("c8clahe", "c1hz"), ("c8clahe", "c1hznp")]
 
 
 def resolve(members: list[str], scores: dict) -> tuple[list[str], list[str]]:

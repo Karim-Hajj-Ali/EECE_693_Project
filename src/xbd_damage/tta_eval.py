@@ -57,7 +57,7 @@ def load(run: Path, device):
 
 
 @torch.no_grad()
-def predict(model, test, device, mask_zero: bool = False, use_mask: bool = False):
+def predict(model, test, device, mask_zero: bool = False, use_mask: bool = False, clahe: bool = False):
     if hasattr(test, "ctx"):
         plain = copy.copy(test)
         plain.augment = False
@@ -65,7 +65,7 @@ def predict(model, test, device, mask_zero: bool = False, use_mask: bool = False
     else:
         from .batches import FastBatches
 
-        loader = FastBatches(test, 256, False, device, augment=False)
+        loader = FastBatches(test, 256, False, device, augment=False, clahe=clahe)
     p_plain, p_tta = [], []
     for *xs, _ in loader:
         xs = [x.to(device) for x in xs]
@@ -102,13 +102,13 @@ def main() -> None:
             print("exists", out)
             continue
         model, test, a, res = load(run, dev)
-        pp, pt = predict(model, test, dev)
+        pp, pt = predict(model, test, dev, clahe=bool(a.get("clahe")))
         # the plain pass must reproduce what train.py saved (same model, same data)
         ref = np.load(run / "test_predictions.npz")
         agree = float((ref["probs"].argmax(1) == pp.argmax(1)).mean())
         extra = {}
         if args.mask_zero and a.get("mask"):
-            zp, zt = predict(model, test, dev, mask_zero=True, use_mask=True)
+            zp, zt = predict(model, test, dev, mask_zero=True, use_mask=True, clahe=bool(a.get("clahe")))
             extra = {"probs_plain_mask_zero": zp, "probs_tta_mask_zero": zt}
         np.savez_compressed(out, probs_plain=pp, probs_tta=pt, y=test.y, tile_id=test.tile_id, uid=test.uid,
                             disaster=test.disaster, area=test.area, agree_with_train=agree, **extra)

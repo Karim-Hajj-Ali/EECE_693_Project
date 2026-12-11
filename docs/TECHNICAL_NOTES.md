@@ -1692,3 +1692,16 @@ first (C1, then the base rerun and C5-C7), so whatever is cut is the most recent
 models (about 1 h of GPU time) and the single test evaluation come right after the decision; the
 leave-one-event-out sweep and the rerun of the lost mask run come after them and are dropped first if
 time runs out. Nothing about the decision rule itself changes.
+
+### 31.11 C8: CLAHE (written 11 Dec 2026, 16:24 Beirut, before any C5-C8 run)
+
+Proposed again on 11 Dec. Reconsidered: unlike colour inversion, CLAHE is a non-linear, local
+re-mapping that the first convolution cannot reproduce, and it can reduce radiometric differences
+between pre and post acquisitions and between disasters, which is our main problem (domain shift);
+it also needs no data rebuild (applied on the fly, about 17 ms per batch). Expected effect: uncertain,
+possibly negative (it amplifies noise in flat areas and can exaggerate texture on small crops).
+**C8 = CLAHE on the Lab lightness channel, clip limit 2.0, 4 x 4 tiles, applied to pre and post and to
+every split (preprocessing, not augmentation).** Same keep rule, compared with `p1b_base`. To keep one
+commit for the whole second group, the second checkout is moved to the commit that contains C8
+before any p1b run starts (none had started at 16:24), so p1b_base and C5-C8 all run from it.
+Candidates tried in total: C1, C1-noperim, C2, C3, C4, C5, C6, C7, C8.
