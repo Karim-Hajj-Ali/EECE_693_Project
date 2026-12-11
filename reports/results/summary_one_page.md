@@ -1,0 +1,46 @@
+# One-page summary: building damage on disasters the model has never seen (xBD)
+
+**Task.** Each building gets a before and an after satellite crop and is classified as no damage, minor,
+major or destroyed. The model is always tested on a disaster it never saw during training: hurricane
+Michael, or the two California wildfires (Santa Rosa + SoCal). This is harder than the usual random split:
+the same model reaches 0.75 macro-F1 on a random split and about 0.40 on an unseen disaster.
+
+**Method, kept honest.** Hurricane Matthew was the only validation disaster. Every rule was written down,
+dated, before the runs it decides on (`docs/TECHNICAL_NOTES.md`, sections 29-31). Test disasters were
+scored once and never used to choose anything. Everything was run with 3 seeds. Test differences come with
+paired tile-bootstrap 95% CIs. Class weights and feature scaling were computed from training disasters only.
+
+**What we tried.** 9 model changes, each against the same base on Matthew: inverse class weights, hazard
+context (with and without fire perimeters), footprint mask, ResNet-50, focal loss, ordinal head,
+photometric augmentation and CLAHE. Only the ordinal head passed the rule (Michael, by a narrow margin).
+None of the 9 moved the Matthew score by more than about 0.013.
+
+**Results (official = 3-seed ensemble + flip TTA).**
+
+| | Michael | Fires |
+|---|---|---|
+| Phase 1 base (same code, Matthew held out) | 0.366 | 0.380 |
+| old best (earlier protocol) | 0.362 | 0.393 |
+| **official final model** (10 disasters) | **0.405** (+0.039, CI [+0.021, +0.056]) | **0.410** (+0.031, CI [+0.022, +0.040]) |
+| full-data model (+ 9 xBD Tier 3 disasters) | **0.470** (+0.065 over official) | not kept on Matthew (test +0.067 with Tier 3, reported only) |
+| 3-class view (minor + major merged), official | 0.522 | 0.551 |
+
+Leave-one-event-out over all 10 disasters (pooled): 0.411. The literature reports 0.433 for the same kind
+of model trained on all 19 xBD events.
+
+**What we learned.**
+1. **Data beats model changes.** Adding 9 more disasters raised Michael's test macro-F1 by 0.12
+   (minor-damage F1 0.08 -> 0.37). The 9 model changes together moved Matthew by at most 0.013.
+2. **The hard part is the border between "no damage" and "minor".** On Michael, 94.5% of errors involve
+   minor or major, mostly no <-> minor (both directions equally). This is also where human annotators
+   disagree most.
+3. **Validate on the right kind of disaster.** Matthew (a hurricane) tracked the hurricane test but not
+   the wildfire test, and no single validation disaster could rank model changes that differ by 0.01-0.03.
+   A margin-based rule kept us from chasing noise.
+
+**Five lines for the presentation.**
+1. On a disaster the model has never seen, damage classification drops from 0.75 to about 0.40 macro-F1. That gap is the real problem, and we measured everything on it.
+2. With strict rules (one validation disaster, rules written before the runs, 3 seeds, confidence intervals), our final models reach 0.405 (Michael) and 0.410 (fires). Both beat our base and our earlier best, with confidence intervals that exclude zero.
+3. Nine model ideas moved validation by at most 0.013; adding nine more disasters moved Michael's test score by 0.12. The bottleneck is the data, not the model.
+4. Most remaining errors are buildings on the border between "no damage" and "minor damage", the same cases human annotators disagree on.
+5. The validation disaster must match the test type: a hurricane validated the hurricane model well but misjudged the wildfire model.
