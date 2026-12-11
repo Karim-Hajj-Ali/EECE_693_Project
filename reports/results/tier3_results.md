@@ -39,3 +39,9 @@ Per-class F1 on test, ensemble (reference -> T1; support):
   override the rule after seeing the test numbers.
 - Fires minor/major remain near zero (only 147 / 95 test buildings). The fire gains come from
   no-damage and destroyed.
+
+## T2: full-data Michael model (Tier 3 + Matthew in training)
+
+Ensemble + TTA test macro-F1 **0.470** (single seeds 0.459 +- 0.007). That is +0.065 [+0.050, +0.079]
+over the official 10-disaster model (0.405) and +0.011 [-0.003, +0.026] over T1. Minor-damage F1 is
+0.425 and major-damage F1 is 0.280. Details are in `final_results.md`; numbers are in `tier3_t2.json`.

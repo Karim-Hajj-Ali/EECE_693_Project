@@ -85,3 +85,27 @@ Reading: almost all errors involve the two middle classes, and merging them rais
 Destroyed vs no-damage, the visually obvious pair, is the smaller problem on Michael. On the fires it
 is the second source of errors (1196). This is also where xBD's labels are least reliable: the
 middle classes are the ones human annotators disagree on most.
+
+## Full-data model for Michael (Tier 3 + Matthew in training, T2; TECHNICAL_NOTES 31.12 / 31.15)
+
+This is the same configuration as the official Michael model (post-only ResNet-18 + ordinal head,
+12 epochs + SWA, 3 seeds), trained on 18 disasters: the 10 original ones minus Michael, plus the 9 from
+Tier 3. It was queued because the Tier 3 rule kept Tier 3 for Michael on Matthew. The test was never
+used to decide anything.
+
+| | macro-F1 (4 cl.) | damage-F1 | 3-class macro-F1 | accuracy | ordinal MAE | ECE |
+|---|---|---|---|---|---|---|
+| single seed (mean +- sd) | 0.459 +- 0.007 | | | | | |
+| **ensemble + TTA** | **0.470** | 0.410 | 0.583 | 0.643 | 0.427 | 0.120 |
+
+Per class: no-damage 0.783 (n=6527), **minor 0.425** (n=2288), **major 0.280** (n=854), destroyed 0.392 (n=331).
+
+| comparison (paired tile bootstrap) | macro-F1 [95% CI] | damage-F1 | 3-class |
+|---|---|---|---|
+| vs official 10-disaster model (0.405) | **+0.065 [+0.050, +0.079]** | +0.095 [+0.071, +0.119] | +0.061 [+0.045, +0.077] |
+| vs T1 (Tier 3, Matthew held out, 0.459) | +0.011 [-0.003, +0.026] | +0.030 [+0.011, +0.048] | +0.009 [-0.007, +0.025] |
+
+The official number of the project stays 0.405, the 10-disaster model planned from the start
+(TECHNICAL_NOTES 31.12). The full-data model is reported next to it as the answer to "what does more
+data buy": +0.065 macro-F1 on an unseen hurricane, from data alone. Adding Matthew on top of Tier 3
+adds little (+0.011, CI includes 0), as expected once 18 disasters are already in training.
