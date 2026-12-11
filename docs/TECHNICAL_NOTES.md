@@ -1770,3 +1770,16 @@ C7, C8; 3 seeds each; tables in `reports/results/phase2_decision.md`). Sanity ch
 - Tier 3 T1 (31.12): michael = post_only + `--ordinal` (reference `p1b_c6ord_*`), fires = base with
   woolsey-fire excluded (reference `p1b_base_fires_*`); both from checkout C, whose training code is the
   same as 34a8ff9 (31.13).
+
+### 31.15 Tier 3 T1 decision (applied 11 Dec 2026, 23:25 Beirut; Matthew only)
+
+Sanity checks passed for the 6 T1 runs (one code version, d0794bc). The training disasters were checked
+in `results.json`: woolsey-fire, santa-rosa-wildfire, socal-fire and hurricane-matthew are absent in the
+fires setting; hurricane-michael and hurricane-matthew are absent in the michael setting.
+- michael: Matthew 0.303 +- 0.015 vs 0.275 +- 0.012 (reference `p1b_c6ord_michael`), +0.028 > margin
+  0.015, 3/3 seeds above -> **kept**. T2 (Matthew in training, `crops64_full`, `--ordinal`, 3 seeds,
+  ensemble + TTA) is queued before `loeo.csv`, as written in 31.12.
+- fires: Matthew 0.262 +- 0.008 vs 0.293 +- 0.015 -> **not kept**. No T2 for fires. The fires test
+  improved (+0.067, CI [+0.053, +0.083]). This is reported, and it does not change the decision
+  (rule 1). It is listed as a limitation of using one hurricane to validate a fire model.
+Results: `reports/results/tier3_results.md`.
