@@ -89,10 +89,15 @@ Drop order if behind: C4, combination, C1-noperim, SWA (-> 10 epochs, last epoch
       ResNet-18, so about 2.7x slower; a ResNet-18 base run takes about 6 min (25 s/epoch + evaluation).
       Revised Phase 1 estimate: 30 ResNet-18 runs x 6 min + 6 ResNet-50 runs x 13 min + 4 no-floods runs
       x 7 min = about 4.8 h -> about 00:30 Friday, C1 after that if the hazard file arrives.
-- [ ] Phase 1: 43 runs (queue `scripts/jobs/phase1.csv`)
-- [ ] Phase 2: decision recorded (reports/results/phase2_decision.md) before any Phase 1 test table
-- [ ] Phase 3: final models + single test evaluation with ensemble + TTA
-- [ ] Phase 4: final_results, val_protocol, floods, mask, professor's feedback, limitations, docs, summary
+- [x] Phase 1: 9 candidates x 3 seeds x 2 settings + references, all sanity-checked (69 runs, 11 Dec 21:25)
+- [x] Phase 2: michael = C6 ordinal, fires = base (`phase2_decision.md`, TECHNICAL_NOTES 31.14)
+- [x] Phase 3: final models michael 0.405, fires 0.410, CIs vs base (`final_results.md`)
+- [x] Phase 4 (done): final_results + figure, val_protocol, professor's feedback + limitations, one-page summary
+- [ ] Phase 4 (open): EXPERIMENT_LOG / STAGE2_RESULTS entries for 10-12 Dec
+- [x] Tier 3 data experiment: T1 (michael kept, fires not kept on Matthew), T2 full-data michael 0.470 (31.12/31.15)
+- [x] Leave-one-event-out sweep: pooled 0.411 (`loeo_results.md`)
+- [ ] Experts track: step 1 two views (31.16, running), step 2 wind expert (rule before it runs)
+- [ ] Human evaluation of the 120 buildings would show how often people disagree on no-damage vs minor
 
 ## Caveats to state honestly in the report
 
