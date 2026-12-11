@@ -1753,3 +1753,20 @@ touches that diagnostic. The C6 runs are not retrained: they resume from their `
 34a8ff9 after epoch 12, SWA already applied) in a third clean checkout at the fixed commit, which only
 evaluates. Their `results.json` therefore records the fixed commit; the weights are exactly those trained
 by 34a8ff9, like the other p1b runs. The end-to-end tests now pass `--diag-tile-val` as the real runs do.
+
+### 31.14 Phase 2 decision (applied 11 Dec 2026, 21:30 Beirut; Matthew macro-F1 only, no test number used)
+
+The 31.2 rule applied by `xbd_damage.decide` to all 9 candidates (C1, C1-noperim, C2, C3, C4, C5, C6,
+C7, C8; 3 seeds each; tables in `reports/results/phase2_decision.md`). Sanity checks passed for all
+69 runs (p1_: one code version d90fb46; p1b_: 34a8ff9, and d0794bc for the C6 evaluation, see 31.13).
+
+- **michael: C6 ordinal head is kept** (Matthew 0.2751 +- 0.0124 vs 0.2620 +- 0.0027 for the second-group
+  base; difference 0.0131 > margin 0.0124; 2 of 3 seeds above the reference mean). Only one candidate is
+  kept, so there is no combination. It passes the rule by a small margin (0.0007), which the report states.
+- **fires: no candidate is kept** (C6 is the closest, +0.0070 vs margin 0.0145) -> base configuration
+  (early fusion, ResNet-18, CE with sqrt weights).
+- Phase 3 final models: michael = post_only + `--ordinal`, fires = early fusion base; 12 epochs + SWA 9-12,
+  Matthew in training, seeds 0-2, from checkout C (d0794bc).
+- Tier 3 T1 (31.12): michael = post_only + `--ordinal` (reference `p1b_c6ord_*`), fires = base with
+  woolsey-fire excluded (reference `p1b_base_fires_*`); both from checkout C, whose training code is the
+  same as 34a8ff9 (31.13).

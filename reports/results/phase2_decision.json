@@ -1,0 +1,349 @@
+{
+ "written": "2026-12-11T21:26+02:00",
+ "source": "matthew val macro-F1 only",
+ "settings": {
+  "michael": {
+   "scores": {
+    "base": {
+     "seeds": {
+      "0": 0.2600772800900021,
+      "1": 0.2580359613643232,
+      "2": 0.25187322015418145
+     },
+     "n": 3,
+     "mean": 0.25666215386950225,
+     "sd": 0.004271084186978055
+    },
+    "c96": {
+     "seeds": {
+      "0": 0.2531145587525382,
+      "1": 0.2525864944814635,
+      "2": 0.27189759417327775
+     },
+     "n": 3,
+     "mean": 0.25919954913575977,
+     "sd": 0.010999998809078206
+    },
+    "b:base": {
+     "seeds": {
+      "0": 0.26240990155481086,
+      "1": 0.25917301624168076,
+      "2": 0.2644577652120861
+     },
+     "n": 3,
+     "mean": 0.2620135610028593,
+     "sd": 0.0026645745054118875
+    },
+    "c2inv": {
+     "seeds": {
+      "0": 0.2647360705959938,
+      "1": 0.24694391390309495,
+      "2": 0.2506445825807897
+     },
+     "n": 3,
+     "mean": 0.25410818902662613,
+     "sd": 0.009388164738376517
+    },
+    "c1hz": {
+     "seeds": {
+      "0": 0.24942278822100614,
+      "1": 0.263342987332695,
+      "2": 0.2539173578776528
+     },
+     "n": 3,
+     "mean": 0.25556104447711797,
+     "sd": 0.007104172369474998
+    },
+    "c1hznp": {
+     "seeds": {},
+     "n": 0,
+     "mean": null,
+     "sd": null
+    },
+    "mask96": {
+     "seeds": {
+      "0": 0.2565189337251918,
+      "1": 0.24090699981629016,
+      "2": 0.2762717098679865
+     },
+     "n": 3,
+     "mean": 0.25789921446982284,
+     "sd": 0.017722713123577816
+    },
+    "r50": {
+     "seeds": {
+      "0": 0.2569496944633112,
+      "1": 0.2478328639036296,
+      "2": 0.2633482244583062
+     },
+     "n": 3,
+     "mean": 0.25604359427508233,
+     "sd": 0.007797266601106751
+    },
+    "c5focal": {
+     "seeds": {
+      "0": 0.26936567376515175,
+      "1": 0.261359890586768,
+      "2": 0.2523381477838912
+     },
+     "n": 3,
+     "mean": 0.26102123737860367,
+     "sd": 0.008518812989916838
+    },
+    "c6ord": {
+     "seeds": {
+      "0": 0.28317141174380245,
+      "1": 0.28136795633849904,
+      "2": 0.2608775629559513
+     },
+     "n": 3,
+     "mean": 0.2751389770127509,
+     "sd": 0.0123836206750829
+    },
+    "c7photo": {
+     "seeds": {
+      "0": 0.2692614141807137,
+      "1": 0.2567952093585342,
+      "2": 0.2785478218022711
+     },
+     "n": 3,
+     "mean": 0.26820148178050635,
+     "sd": 0.01091497272335626
+    },
+    "c8clahe": {
+     "seeds": {
+      "0": 0.2658863144555704,
+      "1": 0.2665629131354137,
+      "2": 0.25026651628510554
+     },
+     "n": 3,
+     "mean": 0.2609052479586966,
+     "sd": 0.009219620662499779
+    }
+   },
+   "candidates": {
+    "c2inv": {
+     "reference": "base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0026 vs margin 0.0094; 1/3 seeds above the reference mean"
+    },
+    "c1hz": {
+     "reference": "base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0011 vs margin 0.0071; 1/3 seeds above the reference mean"
+    },
+    "mask96": {
+     "reference": "c96",
+     "kept": false,
+     "verdict": "not kept: diff -0.0013 vs margin 0.0177; 1/3 seeds above the reference mean"
+    },
+    "r50": {
+     "reference": "base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0006 vs margin 0.0078; 2/3 seeds above the reference mean"
+    },
+    "c5focal": {
+     "reference": "b:base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0010 vs margin 0.0085; 1/3 seeds above the reference mean"
+    },
+    "c6ord": {
+     "reference": "b:base",
+     "kept": true,
+     "verdict": "KEPT: diff +0.0131 vs margin 0.0124; 2/3 seeds above the reference mean"
+    },
+    "c7photo": {
+     "reference": "b:base",
+     "kept": false,
+     "verdict": "not kept: diff +0.0062 vs margin 0.0109; 2/3 seeds above the reference mean"
+    },
+    "c8clahe": {
+     "reference": "b:base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0011 vs margin 0.0092; 2/3 seeds above the reference mean"
+    }
+   },
+   "kept": [
+    "c6ord"
+   ],
+   "notes": [],
+   "best_single": "c6ord",
+   "choice": "c6ord"
+  },
+  "fires": {
+   "scores": {
+    "base": {
+     "seeds": {
+      "0": 0.2917244321503588,
+      "1": 0.29001437045066647,
+      "2": 0.30510113770009656
+     },
+     "n": 3,
+     "mean": 0.2956133134337073,
+     "sd": 0.008261064382790066
+    },
+    "c96": {
+     "seeds": {
+      "0": 0.2867985766824658,
+      "1": 0.2813352859624476,
+      "2": 0.27744679705889
+     },
+     "n": 3,
+     "mean": 0.2818602199012678,
+     "sd": 0.004697937021935864
+    },
+    "b:base": {
+     "seeds": {
+      "0": 0.27703143347443837,
+      "1": 0.298001854081417,
+      "2": 0.30483673034309844
+     },
+     "n": 3,
+     "mean": 0.29329000596631793,
+     "sd": 0.01448912585297682
+    },
+    "c2inv": {
+     "seeds": {
+      "0": 0.2834975248655263,
+      "1": 0.2843103870465254,
+      "2": 0.28376690720145037
+     },
+     "n": 3,
+     "mean": 0.283858273037834,
+     "sd": 0.00041406161180216515
+    },
+    "c1hz": {
+     "seeds": {
+      "0": 0.27402935379927007,
+      "1": 0.2808919941073248,
+      "2": 0.29456737554888224
+     },
+     "n": 3,
+     "mean": 0.28316290781849235,
+     "sd": 0.010455638247355457
+    },
+    "c1hznp": {
+     "seeds": {
+      "0": 0.28189770793513447,
+      "1": 0.2706573048187707,
+      "2": 0.28513195526270185
+     },
+     "n": 3,
+     "mean": 0.279228989338869,
+     "sd": 0.007597395644432298
+    },
+    "mask96": {
+     "seeds": {
+      "0": 0.26227384309943885,
+      "1": 0.2680228198053461,
+      "2": 0.2936135248208952
+     },
+     "n": 3,
+     "mean": 0.27463672924189336,
+     "sd": 0.016683877280976485
+    },
+    "r50": {
+     "seeds": {
+      "0": 0.26383151322385,
+      "1": 0.27377531657798665,
+      "2": 0.2662074507198602
+     },
+     "n": 3,
+     "mean": 0.26793809350723224,
+     "sd": 0.005192894147731789
+    },
+    "c5focal": {
+     "seeds": {
+      "0": 0.28133680180124887,
+      "1": 0.28202185941106334,
+      "2": 0.28621378095259503
+     },
+     "n": 3,
+     "mean": 0.2831908140549691,
+     "sd": 0.0026402788925221294
+    },
+    "c6ord": {
+     "seeds": {
+      "0": 0.2909932233171803,
+      "1": 0.2990902968826443,
+      "2": 0.31069720446347493
+     },
+     "n": 3,
+     "mean": 0.3002602415544332,
+     "sd": 0.009903953561819081
+    },
+    "c7photo": {
+     "seeds": {
+      "0": 0.2799814470530799,
+      "1": 0.28284906167284374,
+      "2": 0.30517410571058007
+     },
+     "n": 3,
+     "mean": 0.2893348714788346,
+     "sd": 0.013791911005656339
+    },
+    "c8clahe": {
+     "seeds": {
+      "0": 0.2822237957458532,
+      "1": 0.2927823660901927,
+      "2": 0.2774943028923802
+     },
+     "n": 3,
+     "mean": 0.28416682157614204,
+     "sd": 0.007827051240279092
+    }
+   },
+   "candidates": {
+    "c2inv": {
+     "reference": "base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0118 vs margin 0.0083; 0/3 seeds above the reference mean"
+    },
+    "c1hz": {
+     "reference": "base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0125 vs margin 0.0105; 0/3 seeds above the reference mean"
+    },
+    "c1hznp": {
+     "reference": "base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0164 vs margin 0.0083; 0/3 seeds above the reference mean"
+    },
+    "mask96": {
+     "reference": "c96",
+     "kept": false,
+     "verdict": "not kept: diff -0.0072 vs margin 0.0167; 1/3 seeds above the reference mean"
+    },
+    "r50": {
+     "reference": "base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0277 vs margin 0.0083; 0/3 seeds above the reference mean"
+    },
+    "c5focal": {
+     "reference": "b:base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0101 vs margin 0.0145; 0/3 seeds above the reference mean"
+    },
+    "c6ord": {
+     "reference": "b:base",
+     "kept": false,
+     "verdict": "not kept: diff +0.0070 vs margin 0.0145; 2/3 seeds above the reference mean"
+    },
+    "c7photo": {
+     "reference": "b:base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0040 vs margin 0.0145; 1/3 seeds above the reference mean"
+    },
+    "c8clahe": {
+     "reference": "b:base",
+     "kept": false,
+     "verdict": "not kept: diff -0.0091 vs margin 0.0145; 0/3 seeds above the reference mean"
+    }
+   },
+   "kept": [],
+   "notes": [],
+   "best_single": null,
+   "choice": "base"
+  }
+ }
+}
