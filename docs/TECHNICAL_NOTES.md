@@ -1682,3 +1682,13 @@ combination means 96 px crops + mask; C1-noperim replaces C1 as in 31.2.2. The c
 and the final models (`p3_final`) run from the clean checkout of the latest commit (`EECE_693_Project_B`),
 which contains every option; `scripts/make_phase23.py` writes their job lists from the decision JSON,
 so no option is typed by hand.
+
+### 31.10 Cut-off if the PC stays down (written 11 Dec 2026, 10:31 Beirut; the PC has been offline since about 05:00)
+
+The Phase 2 decision is taken when the Phase 1 lists are finished, or at **Sat 12 Dec 04:00 Beirut at
+the latest**, whichever comes first. A candidate without 3 finished seeds at that moment is reported
+as "not run (time)" and is not kept (31.2.5). The order on the PC already puts the oldest candidates
+first (C1, then the base rerun and C5-C7), so whatever is cut is the most recent addition. The final
+models (about 1 h of GPU time) and the single test evaluation come right after the decision; the
+leave-one-event-out sweep and the rerun of the lost mask run come after them and are dropped first if
+time runs out. Nothing about the decision rule itself changes.
