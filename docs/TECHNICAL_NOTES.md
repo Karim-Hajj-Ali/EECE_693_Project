@@ -1705,3 +1705,41 @@ every split (preprocessing, not augmentation).** Same keep rule, compared with `
 commit for the whole second group, the second checkout is moved to the commit that contains C8
 before any p1b run starts (none had started at 16:24), so p1b_base and C5-C8 all run from it.
 Candidates tried in total: C1, C1-noperim, C2, C3, C4, C5, C6, C7, C8.
+
+### 31.12 Data experiment: add the xBD Tier 3 disasters (written 11 Dec 2026, 18:20 Beirut, before any Tier 3 crop or run exists)
+
+Question: does training on more disasters help more than the model changes did? Nine model
+changes (C1-C8) were tried; so far none moved the Matthew score by more than about 0.01. Here only the
+data changes.
+
+- *Data.* `tier3.tar.gz` from xview2.org (official SHA1 `5bf6aaf8a71980b633fb4661776a99a200891de5`,
+  checked before use), 9 disasters: joplin-tornado, moore-tornado, tuscaloosa-tornado, lower-puna-volcano,
+  nepal-flooding, pinery-bushfire, portugal-wildfire, sunda-tsunami, woolsey-fire. Crops built with the
+  same code and settings as before (`crops.py --size 96 --mask --context 1.5 --max-per-disaster 10000
+  --seed 0`, then `derive_crops64.py`). They go into NEW folders `crops96_full` / `crops64_full` that hold
+  copies of the 10 existing shards (unchanged) plus the 9 new ones. `crops64` / `crops96` are not
+  touched, so no Phase 1-3 run can pick up Tier 3 by accident.
+- *Leakage.* `woolsey-fire` is the same event as our test disaster `socal-fire` (our hazard file maps
+  socal-fire to the WOOLSEY and HILL perimeters), so in the fires setting it is excluded from training
+  and validation (`--exclude-train woolsey-fire`). The michael setting keeps it. The build script
+  asserts that no Tier 3 disaster is named like hurricane-michael, hurricane-matthew, santa-rosa-wildfire
+  or socal-fire. Class weights are recomputed by the training code from the training disasters only.
+- *Configuration.* Per setting, the configuration that the Phase 2 rule (31.2) picks; the base
+  configuration if no candidate is kept. Never chosen by test results. If the picked configuration
+  uses the hazard context (C1), the context file does not cover Tier 3, so this experiment uses the
+  base configuration instead and says so.
+- *T1 (the comparison).* Same as the Phase 1 runs of that configuration (Matthew as validation,
+  12 epochs + SWA of epochs 9-12, seeds 0, 1, 2), with `crops64_full` (or `crops96_full`) as training
+  shards. Reference = the Phase 1 runs of the same configuration and seeds. Epochs stay at 12, so T1 also
+  takes more gradient steps per run; this is part of "more data" and is stated in the report.
+  "Tier 3 helps" = the 31.2 keep rule on the Matthew macro-F1. Test (4-class and 3-class macro-F1,
+  per-class F1 with support, paired tile-bootstrap 95 % CI against the reference) is reported, never
+  used to decide.
+- *T2 (full-data final model).* Only if T1 is kept: retrain like Phase 3 (Matthew in training, 3 seeds),
+  one test evaluation with the 3-seed ensemble + 4-way flip TTA. Reported NEXT TO the Phase 3 final
+  model; the Phase 3 final model on the 10 disasters stays the official number of the project.
+- *Priority.* After the Phase 3 final models and the TTA evaluation; before `loeo.csv` and
+  `mask_redo.csv`. If behind: drop T2 first, then T1 seeds 1-2 (with fewer than 3 seeds T1 is reported
+  as inconclusive).
+- *Mixture of experts* (one model per disaster type with a router) is a separate, later experiment that
+  gets its own written rule before it runs.
