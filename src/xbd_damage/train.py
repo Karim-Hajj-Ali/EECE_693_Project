@@ -518,7 +518,8 @@ def main() -> None:
 
     if has_tiles and not args.context:
         # diagnostic only: what the test score would have been had the tile validation chosen the epoch
-        diag = build_model(args.model, False, 4, args.upsample, args.backbone, mask=args.mask).to(device)
+        diag = build_model(args.model, False, n_out, args.upsample, args.backbone, mask=args.mask).to(device)
+        diag.ordinal = args.ordinal  # same head as the trained model (3 cumulative logits for C6)
         diag.load_state_dict(torch.load(best_tiles_path, map_location=device))
         probs, y = predict(diag, loaders["test"], device)
         results["test_tile_selected"] = summarize(y, probs.argmax(1))

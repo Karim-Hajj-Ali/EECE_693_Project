@@ -90,7 +90,7 @@ def test_end_to_end(tmp_path, extra):
     cmd = [sys.executable, "-m", "xbd_damage.train", "--shards", str(shards), "--model", "early",
            "--no-pretrained", "--max-steps", "2", "--batch-size", "8", "--workers", "0", "--epochs", "3",
            "--swa-last", "2", "--test-disasters", "synth-disaster-d", "--val-disasters", "synth-disaster-b",
-           "--val-frac", "0.25", "--resume", "--out", str(out)] + extra
+           "--val-frac", "0.25", "--diag-tile-val", "--resume", "--out", str(out)] + extra
     r = subprocess.run(cmd, capture_output=True, text=True,
                        env={**os.environ, "PYTHONPATH": "src", "CUDA_VISIBLE_DEVICES": ""})
     assert r.returncode == 0, r.stderr[-3000:]
