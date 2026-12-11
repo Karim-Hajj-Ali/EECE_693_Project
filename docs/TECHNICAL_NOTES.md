@@ -1783,3 +1783,24 @@ fires setting; hurricane-michael and hurricane-matthew are absent in the michael
   improved (+0.067, CI [+0.053, +0.083]). This is reported, and it does not change the decision
   (rule 1). It is listed as a limitation of using one hurricane to validate a fire model.
 Results: `reports/results/tier3_results.md`.
+
+### 31.16 Step 1 of the "experts" track: two views of each building (written 12 Dec 2026, 00:55 Beirut, before any run of it)
+
+Motivation: on Michael most errors are no-damage <-> minor (`final_results.md`), and small roof damage
+may be diluted in a crop that is 1.5x the building. The surroundings still carry information (debris,
+neighbours), so both views are given.
+- **Candidate (TV):** each 96 px crop (1.5x the building) is seen twice by the SAME encoder: whole (1.5x)
+  and its centre 80% (77 px, a 1.2x window at full resolution). Both are resized to 128 and their pooled
+  features are concatenated for the head (`--two-view 0.8`, `models.center_view`). This means 2x compute
+  per building, the same encoder size, and a head with twice the inputs. No data is rebuilt.
+- **Reference (R96):** the same configuration with the whole crop only, from the same 96 px shards. So the
+  second view is the only difference.
+- **Common to both:** michael setting, post_only + ordinal head (the Phase 2 choice), Tier 3 data
+  (`crops96_full`, as T1 31.12/31.15 but at 96 px), Matthew as validation, `--diag-tile-val`, 12 epochs +
+  SWA 9-12, seeds 0-2, one clean checkout (D) for both.
+- **Decision:** the 31.2 keep rule on Matthew (TV vs R96). Test: reported only, paired tile bootstrap,
+  4-class and 3-class, per-class F1 with support. Fires are not run: the fires test has 147 minor
+  buildings, and Tier 3 was not kept for fires (31.15).
+- **What it feeds:** step 2 (generalist + wind expert, its rule written before it runs) builds on TV if
+  TV is kept, otherwise on R96. The official project number (0.405) does not change. This track is
+  reported as an extra experiment next to T1/T2.
