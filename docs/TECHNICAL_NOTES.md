@@ -1743,3 +1743,13 @@ data changes.
   as inconclusive).
 - *Mixture of experts* (one model per disaster type with a router) is a separate, later experiment that
   gets its own written rule before it runs.
+
+### 31.13 C6 crashed after training: fix in the diagnostic only (written 11 Dec 2026, 19:10 Beirut, before any C6 result exists)
+
+All C6 (ordinal) runs trained their 12 epochs + SWA and then crashed in the tile-validation
+*diagnostic* (it rebuilt the model with 4 outputs instead of the 3 ordinal logits), before writing
+`results.json`; no C6 number exists yet. The fix (commit after 34a8ff9, one line in `train.py`) only
+touches that diagnostic. The C6 runs are not retrained: they resume from their `last.pt` (written by
+34a8ff9 after epoch 12, SWA already applied) in a third clean checkout at the fixed commit, which only
+evaluates. Their `results.json` therefore records the fixed commit; the weights are exactly those trained
+by 34a8ff9, like the other p1b runs. The end-to-end tests now pass `--diag-tile-val` as the real runs do.
