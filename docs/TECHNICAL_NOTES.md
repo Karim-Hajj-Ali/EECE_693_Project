@@ -1671,3 +1671,14 @@ with `p1b_base` (same commit). The keep rule is 31.2 unchanged. Because more can
 chances that one passes by luck, the number of candidates tried (C1, C1-noperim, C2, C3, C4, C5,
 C6, C7) is reported next to the decision; the rule (gain > larger seed sd AND 2 of 3 seeds above
 the reference mean) was fixed before any of them ran.
+
+### 31.9 How kept candidates are combined (written 11 Dec 2026, 09:07 Beirut, before any C1 / C5-C7 result)
+
+Two pairs of candidates cannot be switched on together in our code: C5 (focal loss) with C6 (ordinal
+head, which has its own binary loss), and C7 (photometric jitter, fast loader only) with C1 / C1-noperim
+(context runs use the DataLoader). If both members of such a pair are kept for a setting, the
+combination takes the one with the higher Matthew mean and drops the other (recorded). C3 in a
+combination means 96 px crops + mask; C1-noperim replaces C1 as in 31.2.2. The combination (`p2_combo`)
+and the final models (`p3_final`) run from the clean checkout of the latest commit (`EECE_693_Project_B`),
+which contains every option; `scripts/make_phase23.py` writes their job lists from the decision JSON,
+so no option is typed by hand.
