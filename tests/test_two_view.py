@@ -60,3 +60,24 @@ def test_end_to_end_two_view_ordinal_then_tta(tmp_path):
     assert r.returncode == 0, r.stderr[-3000:]
     z = np.load(out / "test_probs_tta.npz")
     assert z["probs_tta"].shape[1] == 4 and np.allclose(z["probs_tta"].sum(1), 1, atol=1e-5)
+
+
+def test_init_from_fine_tunes_from_given_weights(tmp_path):
+    """An expert run starts from the generalist's weights (--init-from), trained on a subset of disasters."""
+    shards = _shards(tmp_path)
+    env = {**os.environ, "PYTHONPATH": "src", "CUDA_VISIBLE_DEVICES": ""}
+    base = [sys.executable, "-m", "xbd_damage.train", "--shards", str(shards), "--model", "post_only",
+            "--no-pretrained", "--max-steps", "2", "--batch-size", "8", "--workers", "0",
+            "--test-disasters", "synth-disaster-d", "--val-disasters", "synth-disaster-b", "--val-frac", "0.25",
+            "--diag-tile-val", "--upsample", "32", "--two-view", "0.8", "--ordinal", "--resume"]
+    g = tmp_path / "gen"
+    r = subprocess.run(base + ["--epochs", "2", "--swa-last", "1", "--out", str(g)], capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr[-3000:]
+    e = tmp_path / "exp"
+    r = subprocess.run(base + ["--epochs", "1", "--swa-last", "1", "--lr", "1e-4", "--init-from", str(g / "best.pt"),
+                               "--exclude-train", "synth-disaster-c", "--out", str(e)],
+                       capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr[-3000:]
+    assert "initialised from" in r.stdout
+    res = json.loads((e / "results.json").read_text())
+    assert "synth-disaster-c" not in res["split_info"]["train"]["disasters"]

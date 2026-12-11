@@ -226,6 +226,9 @@ def main() -> None:
     ap.add_argument("--ordinal", action="store_true",
                     help="3 ordinal outputs P(damage > k), binary cross-entropy with the class weights; "
                          "class probabilities from the cumulative ones (models.ordinal_probs)")
+    ap.add_argument("--init-from", default=None,
+                    help="start from these weights (a best.pt of the same configuration), e.g. to fine-tune a "
+                         "disaster-type expert from the generalist (TECHNICAL_NOTES 31.17)")
     ap.add_argument("--two-view", type=float, default=None,
                     help="add a second, centred view keeping this fraction of the crop (0.8 on 1.5x crops = 1.2x "
                          "window); both views share the encoder, features concatenated (TECHNICAL_NOTES 31.16)")
@@ -346,6 +349,9 @@ def main() -> None:
         model = build_model(args.model, not args.no_pretrained, n_out, args.upsample, args.backbone,
                             mask=args.mask, views=views).to(device)
     model.ordinal = args.ordinal
+    if args.init_from:
+        model.load_state_dict(torch.load(args.init_from, map_location=device))
+        print("initialised from", args.init_from)
     print(f"{args.model}: {count_params(model) / 1e6:.2f}M params, crops {ds['train'].side} px"
           + (", footprint mask channel" if args.mask else ""))
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
