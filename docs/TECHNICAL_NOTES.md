@@ -1804,3 +1804,25 @@ neighbours), so both views are given.
 - **What it feeds:** step 2 (generalist + wind expert, its rule written before it runs) builds on TV if
   TV is kept, otherwise on R96. The official project number (0.405) does not change. This track is
   reported as an extra experiment next to T1/T2.
+
+### 31.17 Step 2 of the experts track: generalist + wind expert (written 12 Dec 2026, 01:55 Beirut, before step 1 is decided and before any expert run)
+
+- **Generalist G_s (s = 0, 1, 2):** the step-1 winner (TV if 31.16 keeps it, otherwise R96), i.e. the
+  already-trained `s1_*_michael_s{s}` runs (Tier 3 data, Matthew held out).
+- **Wind expert E_s:** starts from G_s's final weights (`--init-from .../best.pt`, the SWA model) and is
+  fine-tuned only on the wind disasters of the michael training set: hurricane-florence,
+  hurricane-harvey, joplin-tornado, moore-tornado and tuscaloosa-tornado. All other training disasters
+  are dropped with `--exclude-train`. Michael (test) and Matthew (validation) are never trained on, as
+  everywhere else. Fine-tuning: 3 epochs, lr 1e-4 (cosine), SWA over the 3 epochs with BN recomputed on
+  the expert's training data, same seed and the same flags as G (ordinal head, views, `--diag-tile-val`).
+  Class weights come from the expert's training data.
+- **Router:** the disaster type is known when a disaster is assessed (Michael is a hurricane), so wind
+  images go to G and E. Nothing is learned in the routing.
+- **Combination:** P = 0.5 P(G_s) + 0.5 P(E_s), with weights fixed now and not tuned.
+- **Fair reference:** two generalists, P = 0.5 P(G_s) + 0.5 P(G_(s+1 mod 3)). This way a gain cannot come
+  from simply averaging two models.
+- **Decision:** the 31.2 rule on the Matthew macro-F1 of these per-seed pairs (candidate vs reference).
+  Test is reported only: the candidate's 3-seed ensemble (mean over s of 0.5 G_s + 0.5 E_s) against the
+  3-generalist ensemble, with a paired tile bootstrap, 4-class and 3-class, per-class F1 with support.
+- Michael only, for the reasons given in 31.16. A fire expert cannot be validated on Matthew (31.15), so
+  it is not trained.
