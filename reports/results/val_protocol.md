@@ -68,3 +68,38 @@ Per setting: the best mean matthew macro-F1; if a cheaper model is within one se
 
 - michael: best on matthew siamese; within one sd: post_only, siamese; chosen **post_only**, refit 8 epochs.
 - fires: best on matthew early; within one sd: early; chosen **early**, refit 6 epochs.
+
+> The refit rule above (median epoch chosen on Matthew) was **replaced on 10 Dec** by a fixed epoch rule:
+> 12 epochs + SWA of epochs 9-12 (TECHNICAL_NOTES 30). The epochs Matthew picked per run were noise (epoch 1
+> in several runs, flat curves), so Matthew is now used only to compare configurations (mean of 3 seeds).
+
+## Can Matthew (or the tiles) rank the final-phase candidates? (added 12 Dec, after all Phase 1 runs)
+
+Each row is a configuration, averaged over 3 seeds and trained with 12 epochs + SWA (Phase 1, Matthew
+held out). Spearman rank correlation with the test macro-F1 across the configurations:
+
+| setting | configurations | Matthew vs test | tiles vs test | spread of the test means |
+|---|---|---|---|---|
+| michael | 11 | -0.31 | +0.05 | 0.341 - 0.373 |
+| fires | 12 | -0.22 | +0.10 | 0.343 - 0.400 |
+
+Between model changes that differ by 0.01-0.03, **neither validation ranks them like the test**.
+The differences are smaller than how much a score shifts from one disaster to another, so no single
+held-out disaster can separate them reliably. This is also why the Phase 2 rule demands a margin over
+the seed spread and 2-of-3 seeds: it keeps us from chasing noise. In practice it rejected 16 of the 17
+candidate/setting pairs.
+
+**A big change is detected, at least for the matching disaster type.** Adding the 9 Tier 3 disasters
+(TECHNICAL_NOTES 31.12/31.15):
+
+| setting | Matthew change | test change (paired tile bootstrap, 95% CI) | do they agree? |
+|---|---|---|---|
+| michael (hurricane test) | +0.028 (3/3 seeds) | +0.121 [+0.103, +0.138] | yes |
+| fires (wildfire test) | -0.032 (0/3 seeds) | +0.067 [+0.053, +0.083] | **no** |
+
+Matthew is a hurricane. It validates the hurricane model well, but it is a poor stand-in for wildfires:
+on Matthew, the fire model looked worse when trained with more data, while on the real fire test it
+got clearly better. By our rule, Tier 3 is still *not* kept for fires, because a decision cannot be
+reversed after seeing the test. The lesson for future work: **validate each test type on a held-out
+disaster of the same type** (for example a held-out fire for the fire model), which xBD with Tier 3 now
+allows (Pinery or Portugal).
