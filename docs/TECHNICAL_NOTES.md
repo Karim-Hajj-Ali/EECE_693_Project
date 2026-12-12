@@ -1826,3 +1826,26 @@ neighbours), so both views are given.
   3-generalist ensemble, with a paired tile bootstrap, 4-class and 3-class, per-class F1 with support.
 - Michael only, for the reasons given in 31.16. A fire expert cannot be validated on Matthew (31.15), so
   it is not trained.
+
+### 31.18 Step 1 decision: two views not kept (applied 12 Dec 2026, 02:35 Beirut; Matthew only)
+
+Sanity checks passed (6 runs, one code version 0e07869). On Matthew, TV scored 0.285 +- 0.008 and R96
+0.303 +- 0.007 (difference -0.018, 0/3 seeds above) -> **not kept**. Step 2 (31.17) therefore uses R96
+(`s1_ref96_michael_s*`) as the generalist. Test, reported only: TV 0.474 vs R96 0.452 (ensembles), +0.022
+[+0.007, +0.038]. Matthew and the Michael test disagree again on a small difference (see `val_protocol.md`).
+Possible reasons are listed in `experts_track.md`. A median building is about 26 x 26 pixels in the
+original imagery, so the 96 px crops are already enlarged and the centre view adds magnification, not new
+detail.
+
+### 31.19 Step 3: before + after for the Michael model (written 12 Dec 2026, 02:35 Beirut, before any of its runs)
+
+- **Candidate model:** early fusion (pre and post stacked), otherwise exactly R96: `crops96_full`,
+  ordinal head, Matthew as validation, `--diag-tile-val`, 12 epochs + SWA 9-12, seeds 0-2, checkout E.
+  Runs `s3_early_michael_s{s}`.
+- **3a:** the 31.2 rule on Matthew, `s3_early` vs `s1_ref96`.
+- **3b (mixing the two inputs):** per seed, P = 0.5 R96_s + 0.5 EARLY_s, against the fair reference
+  0.5 R96_s + 0.5 R96_(s+1 mod 3); the 31.2 rule on the Matthew macro-F1 of these pairs.
+- **3c (full mixture):** only if step 2 (wind expert) AND 3b are kept. Per seed, P = (R96_s + EARLY_s + E_s) / 3,
+  against three generalists (R96_s + R96_(s+1) + R96_(s+2)) / 3, with the 31.2 rule on Matthew.
+- Test (all parts): reported only, 3-seed ensembles, paired tile bootstrap, 4-class and 3-class, per-class F1
+  with support.
