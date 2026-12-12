@@ -16,7 +16,7 @@ Decision: **not kept** (Matthew -0.018, 0/3 seeds above the reference). On the t
 
 Possible reasons (not tested):
 - The close-up is the same pixels as the centre of the wide crop. A median building is about 26 x 26 pixels
-  in the original 0.5 m imagery, so the 96 px crop is already enlarged, and the second view adds
+  in the original imagery (about 0.8 m ground sampling distance, as stated in Hasan and Yeum 2026, Sec. 4.1), so the 96 px crop is already enlarged, and the second view adds
   magnification, not detail.
 - Batch-norm statistics are shared between two zoom levels.
 - Roof texture shifts more between disasters than context does.

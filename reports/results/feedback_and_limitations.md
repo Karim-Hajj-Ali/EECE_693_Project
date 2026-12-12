@@ -28,7 +28,7 @@ beyond the noise (post_only -0.003, siamese +0.009). Answer: flood labels do tea
 "major", but dropping a third of the training disasters is not a net win.
 
 **SatMAE (not done) and why.** A satellite-pretrained backbone (SatMAE) was suggested. We did not run
-it: the public SatMAE weights are ViT-L models pretrained on fMoW at a different resolution and band
+it. *To verify against the SatMAE paper and its released code before submission:* the public SatMAE weights are ViT-L models pretrained on fMoW at a different resolution and band
 setup, which do not fit the 8 GB GPU at our batch size without a separate fine-tuning pipeline
 (input size, patching, multi-temporal pairs), and there was no time to validate it on Matthew under
 the same rules as the other candidates. Comparing it without that validation would have repeated the
@@ -52,7 +52,7 @@ mistake the first comment was about. We list it as the first item of future work
   than +0.013 (`tier3_results.md`).
 - **Minor/major are the hard classes, and the hard part is the boundary with "no damage".** On michael,
   94.5% of errors involve minor or major, but only 12% are minor <-> major swaps. Most are no-damage <->
-  minor, where annotators also disagree (`final_results.md`).
+  minor, the visually most ambiguous boundary (`final_results.md`).
 - **Hazard context and label leakage:** the wildfire perimeters are drawn around the burned area,
   close to a label proxy; fire results with this context are always shown with and without them.
 - **Leave-one-event-out** evaluation (every disaster held out once) gives a wider view than two test

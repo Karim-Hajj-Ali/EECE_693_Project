@@ -83,8 +83,8 @@ Reading: almost all errors involve the two middle classes, and merging them rais
   alarms on only 242 true minor/major buildings).
 
 Destroyed vs no-damage, the visually obvious pair, is the smaller problem on Michael. On the fires it
-is the second source of errors (1196). This is also where xBD's labels are least reliable: the
-middle classes are the ones human annotators disagree on most.
+is the second source of errors (1196). The middle classes are also the visually most
+ambiguous ones (*to verify: a source on annotator agreement for xBD's middle classes*).
 
 ## Full-data model for Michael (Tier 3 + Matthew in training, T2; TECHNICAL_NOTES 31.12 / 31.15)
 

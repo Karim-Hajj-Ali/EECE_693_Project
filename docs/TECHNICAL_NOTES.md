@@ -1894,3 +1894,14 @@ Matthew macro-F1 (3 seeds, `s1_ref96_michael_s*`): lambda 0 = 0.303; 0.1 = 0.301
 0.5 = 0.288. lambda* = 0.1 is not kept (-0.002, margin 0.008, 1/3 seeds above). Each step of smoothing is
 worse. On the Michael test (report only, lambda 0.1) the result agrees: 0.447 vs 0.452, difference -0.006
 [-0.010, -0.001], lower for minor, major and destroyed. The fires decision follows once the PC is back.
+
+### 31.25 Corrections to unverified statements (12 Dec 2026, 05:35 Beirut)
+
+- 31.18 says "a median building is about 26 x 26 pixels in the original imagery". The pixel count is
+  right (median area 666 px^2, `eda_summary.json`), but earlier chat explanations put the ground size at
+  0.5 m per pixel. xBD imagery is about 0.8 m GSD (Hasan and Yeum 2026, Sec. 4.1); docs corrected.
+- The Hasan and Yeum (2026) numbers were checked in the paper (Table 3): patch-only 0.433, disaster
+  conditioning only 0.460, full model 0.503. Their graph is a kNN graph (k = 16) on building centroids.
+  The paper does not state that it uses Tier 3; earlier docs said it did, and that is removed.
+- Statements about annotator disagreement on the middle classes, and the SatMAE details, are marked
+  "to verify" in the docs until a source is checked by the group.

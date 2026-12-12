@@ -27,12 +27,12 @@ Pooled per-class F1: no-damage 0.762, minor 0.185, major 0.144, destroyed 0.552.
 ## Comparison with the literature (level only, no CI)
 
 A 2026 leave-one-event-out study on xBD reports a pooled 4-class macro-F1 of **0.433** for a patch-only
-model and **0.503** for its full model (neighbour graph + disaster conditioning). Our pooled 0.411 comes
-from the same kind of patch-only model. The setups differ: the study trains on all of xBD *including
-Tier 3* (19 events, all buildings), while we use 10 events capped at 10,000 buildings each, one seed and
-our own crop protocol. Being within 0.02 of their patch-only number with about half the events is
-consistent with the main finding of this project: the number and variety of training disasters matter
-more than the model. (Our Tier 3 experiment, `tier3_results.md`, adds +0.12 on Michael.)
+model and **0.503** for its full model (kNN building graph, k = 16, with disaster-type conditioning); with
+disaster conditioning alone it reports 0.460 (their Table 3, checked in the paper on 12 Dec). Our pooled
+0.411 comes from the same kind of patch-only model. The setups differ: they freeze the patch encoder and
+train graph and classifier heads, and their exact event list and building counts must be checked in the
+paper (*to verify: whether they use Tier 3*). We use 10 events capped at 10,000 buildings each, one seed
+and our own crop protocol. So the two pooled numbers are close but not strictly comparable. (Our Tier 3 experiment, `tier3_results.md`, adds +0.12 on Michael.)
 
 Note on per-event scores: macro-F1 averages over 4 classes even when a class barely exists in the
 held-out event (Mexico has 43 damaged buildings out of 10,000), so the per-event mean (0.342) is
