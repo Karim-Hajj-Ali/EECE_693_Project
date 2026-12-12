@@ -1905,3 +1905,10 @@ worse. On the Michael test (report only, lambda 0.1) the result agrees: 0.447 vs
   The paper does not state that it uses Tier 3; earlier docs said it did, and that is removed.
 - Statements about annotator disagreement on the middle classes, and the SatMAE details, are marked
   "to verify" in the docs until a source is checked by the group.
+
+### Note on 31.21-31.22 (12 Dec 2026, 07:35 Beirut)
+
+Sections 31.21 (showcase full-data model: refit of the validated recipe with the wind expert) and 31.22
+(AdaBN, test-time batch-norm adaptation) were written before any of their runs. Their code and job lists
+were not run or tested on the PC yet, so they live on the branch `wip-showcase-adabn` and not on
+`matthew-val`. Merge them here only after they have been tested and run.
