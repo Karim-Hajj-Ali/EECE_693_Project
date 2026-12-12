@@ -1933,3 +1933,20 @@ Idea (TA's suggestion, asked for by Karim Zarzour): replace ImageNet pretraining
 - If kept for a setting: refit the head with Matthew in training (same recipe, 3 seeds) and report it as "SatMAE frozen + head" next to the official number, never instead.
 - If the SatMAE checkpoint cannot be downloaded or loaded (key mismatch beyond the decoder/mask token), the experiment is recorded as not run, with the reason.
 - Time limit: whatever is not finished by 22:30 Beirut on 13 Dec is recorded as not finished (31.29) and nothing partial is reported as a result.
+
+### 31.21 Showcase full-data model: refit of the validated recipe (written 12 Dec 2026, 05:00 Beirut, before any of its runs)
+
+The validated recipe for Michael on full data: post_only + ordinal head (31.14), Tier 3 data (31.15),
+96 px crops as in the experts track (31.16-31.18), plus a wind expert averaged 50/50 with the
+generalist (31.20). As in 31.3 and 31.12 (T2), it is refit with hurricane-matthew in training. Nothing in
+this refit is chosen by any score.
+- **Generalist F_s (s = 0, 1, 2):** `f_gen96_michael_s{s}`. Same flags as R96 but without
+  `--val-disasters` and `--diag-tile-val`, as in T2: `crops96_full`, `--ordinal`, 12 epochs + SWA 9-12.
+- **Wind expert W_s:** `f_wind96_michael_s{s}`. `--init-from` F_s's best.pt, 3 epochs, lr 1e-4, SWA over the
+  3 epochs. Training uses only the wind disasters: hurricane-florence, hurricane-harvey, hurricane-matthew,
+  joplin-tornado, moore-tornado, tuscaloosa-tornado. Michael (test) is never trained on.
+- **Evaluation (one test pass):** 4-way flip TTA for every model; P = mean over s of (0.5 TTA(F_s) +
+  0.5 TTA(W_s)).
+- **This is the project's showcase full-data number, whatever its value.** It is reported next to the
+  official 0.405 (10 disasters) and T2 0.470 (64 px, no expert), with paired tile-bootstrap CIs, and next to
+  the generalist alone (mean of TTA(F_s)). None of these numbers replaces another by test score.
