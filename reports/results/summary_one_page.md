@@ -28,6 +28,11 @@ None of the 9 moved the Matthew score by more than about 0.013.
 Leave-one-event-out over all 10 disasters (pooled): 0.411. The literature reports 0.433 for the same kind
 of model trained on all 19 xBD events.
 
+**Extra experiments on Michael with the Tier 3 data (experts track; each step decided on Matthew).**
+Two zoom levels: not kept. A wind expert (the generalist fine-tuned on hurricanes and tornadoes and averaged
+with it): **kept**, with Matthew +0.019 in all seeds and test +0.012 [+0.004, +0.020], minor F1 0.355 -> 0.386.
+Adding the before image: not kept on Matthew (-0.02 to -0.035), although the Michael test went up by +0.03.
+
 **What we learned.**
 1. **Data beats model changes.** Adding 9 more disasters raised Michael's test macro-F1 by 0.12
    (minor-damage F1 0.08 -> 0.37). The 9 model changes together moved Matthew by at most 0.013.
@@ -36,7 +41,8 @@ of model trained on all 19 xBD events.
    disagree most.
 3. **Validate on the right kind of disaster.** Matthew (a hurricane) tracked the hurricane test but not
    the wildfire test, and no single validation disaster could rank model changes that differ by 0.01-0.03.
-   A margin-based rule kept us from chasing noise.
+   Matthew and the test disagreed on 5 changes and agreed on 2: Tier 3 for Michael and the wind expert,
+   the cases where the change is large or matches Matthew's type. A margin-based rule kept us from chasing noise.
 
 **Five lines for the presentation.**
 1. On a disaster the model has never seen, damage classification drops from 0.75 to about 0.40 macro-F1. That gap is the real problem, and we measured everything on it.
