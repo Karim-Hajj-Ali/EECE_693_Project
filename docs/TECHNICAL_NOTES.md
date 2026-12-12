@@ -1864,3 +1864,26 @@ hurricane-harvey, joplin-tornado, moore-tornado, tuscaloosa-tornado.
 Result of the experts track: the generalist + wind expert is the only configuration kept. Matthew and
 the test agree on the wind expert (Matthew is itself a hurricane, the expert's own type). They disagree
 on the before + after image, where Matthew says worse and the Michael test says better.
+
+### 31.23 Neighbour context, version 1: tile-neighbour smoothing (written 12 Dec 2026, 05:30 Beirut, before any of its numbers)
+
+Idea (proposed by Karim Zarzour): damage is spatially clustered, so a building's neighbours carry
+evidence about it. Hasan and Yeum (2026) use GPS building graphs for this. Version 1 needs no training
+and uses only predictions, never labels. For building i in tile t:
+p'_i = (1 - lambda) p_i + lambda * mean_{j in t, j != i} p_j, where p are the model's class probabilities.
+A building with no other building in its tile is left unchanged. A tile is 1024 x 1024 px (about 0.5-0.8
+km per side), so tile-mates are within a few hundred metres. Crops carry `tile_id` but no coordinates, so
+the neighbourhood is the tile.
+- **Grid:** lambda in {0.1, 0.2, 0.3, 0.5}, chosen on Matthew only. lambda* = the value with the highest
+  mean Matthew macro-F1 over 3 seeds. The rule is then applied to lambda* against lambda = 0 (same
+  models): Matthew mean difference > max(sd) and >= 2 of 3 seeds above the lambda = 0 mean. Choosing
+  lambda* on the same Matthew numbers makes the comparison slightly optimistic; the margin rule is the
+  guard against that.
+- **Models (Matthew held out):** michael = `s1_ref96_michael_s*` (Tier 3, 96 px, ordinal, the experts-track
+  generalist); fires = `p1b_base_fires_s*`. Each setting is decided separately.
+- **If kept for a setting:** lambda* is applied unchanged to that setting's final models (ensemble +
+  TTA probabilities, smoothing per model before averaging), reported as "+ neighbours" next to the
+  unsmoothed numbers with paired tile-bootstrap CIs. Per-class F1 is reported, because smoothing may
+  hurt isolated damaged buildings. The official numbers do not change.
+- **Version 2** (a small graph layer on frozen features, closer to the paper) gets its own rule, if there
+  is time.
