@@ -1887,3 +1887,10 @@ the neighbourhood is the tile.
   hurt isolated damaged buildings. The official numbers do not change.
 - **Version 2** (a small graph layer on frozen features, closer to the paper) gets its own rule, if there
   is time.
+
+### 31.24 Neighbour context v1, michael: not kept (applied 12 Dec 2026, 05:40 Beirut; Matthew only)
+
+Matthew macro-F1 (3 seeds, `s1_ref96_michael_s*`): lambda 0 = 0.303; 0.1 = 0.301; 0.2 = 0.298; 0.3 = 0.294;
+0.5 = 0.288. lambda* = 0.1 is not kept (-0.002, margin 0.008, 1/3 seeds above). Each step of smoothing is
+worse. On the Michael test (report only, lambda 0.1) the result agrees: 0.447 vs 0.452, difference -0.006
+[-0.010, -0.001], lower for minor, major and destroyed. The fires decision follows once the PC is back.
