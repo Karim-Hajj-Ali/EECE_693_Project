@@ -1849,3 +1849,18 @@ detail.
   against three generalists (R96_s + R96_(s+1) + R96_(s+2)) / 3, with the 31.2 rule on Matthew.
 - Test (all parts): reported only, 3-seed ensembles, paired tile bootstrap, 4-class and 3-class, per-class F1
   with support.
+
+### 31.20 Steps 2-3 decisions (applied 12 Dec 2026, 03:35 Beirut; Matthew only, `scripts/experts_decide.py`)
+
+Sanity checks passed (s2_*: 3 runs; s3_*: 3 runs; one code version 7d25dec. The s2 runs average all 3
+fine-tuning epochs by design). The expert's training disasters were checked: hurricane-florence,
+hurricane-harvey, joplin-tornado, moore-tornado, tuscaloosa-tornado.
+- **Step 2, generalist + wind expert: kept.** Matthew 0.316 vs 0.297 for two generalists (+0.019 > margin
+  0.008, 3/3 seeds). Test (report only): +0.012 [+0.004, +0.020].
+- **Step 3a, before + after alone: not kept.** Matthew 0.267 vs 0.303 (-0.035, 0/3). Test +0.028 [+0.008, +0.049].
+- **Step 3b, after-only + before/after mixture: not kept.** Matthew 0.274 vs 0.297 (-0.023, 0/3). Test +0.031
+  [+0.016, +0.046].
+- **Step 3c:** not run (it needs both step 2 and 3b).
+Result of the experts track: the generalist + wind expert is the only configuration kept. Matthew and
+the test agree on the wind expert (Matthew is itself a hurricane, the expert's own type). They disagree
+on the before + after image, where Matthew says worse and the Michael test says better.
