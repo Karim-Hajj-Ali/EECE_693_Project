@@ -1929,3 +1929,19 @@ this refit is chosen by any score.
 - **This is the project's showcase full-data number, whatever its value.** It is reported next to the
   official 0.405 (10 disasters) and T2 0.470 (64 px, no expert), with paired tile-bootstrap CIs, and next to
   the generalist alone (mean of TTA(F_s)). None of these numbers replaces another by test score.
+
+### 31.22 Test-time batch-norm adaptation, AdaBN (written 12 Dec 2026, 05:15 Beirut, before any AdaBN number exists)
+
+Idea: during a real disaster its images are available, but not its labels. AdaBN (Li et al. 2016)
+re-estimates every batch-norm mean and variance on the new disaster's own unlabelled crops (one pass,
+no labels, no gradient step), separately for each disaster, and then predicts. Code:
+`xbd_damage.adabn` (tests in `tests/test_adabn.py`).
+- **Decision, per setting, on Matthew only.** Use models trained with Matthew held out: michael =
+  `s1_ref96_michael_s*` (Tier 3, 96 px, ordinal), fires = `p1b_base_fires_s*`. For each seed, compute the
+  Matthew macro-F1 with BN adapted on Matthew's images (plain pass, no TTA) against the same model
+  unadapted. The 31.2 rule applies, with the unadapted model as the reference.
+- **If kept for a setting:** apply AdaBN on that setting's test disasters (each disaster adapted on
+  its own images) to the final models of that setting: official `p3_final_*`, and for michael also the
+  showcase models of 31.21 (each model adapted, then TTA, then the same mixture). These are reported as
+  "+ AdaBN" next to the unadapted numbers, with paired tile-bootstrap CIs, and never replace them.
+- **If not kept:** report the Matthew numbers only.
