@@ -10,11 +10,18 @@
 \usepackage{tabularx}
 \usepackage{multirow}
 \usepackage{url}
+\usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \renewcommand{\arraystretch}{1.1}
 
+% Colon instead of the class's em dash after "Abstract" and "Index Terms" (stock IEEEtran.cls kept unchanged)
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\abstract}{---}{:\ }{}{\PackageWarning{report}{abstract dash not patched}}
+\patchcmd{\IEEEkeywords}{---}{:\ }{}{\PackageWarning{report}{keywords dash not patched}}
+\makeatother
 \begin{document}
 
 \title{Grading Building Damage on a Disaster the Model Has Never Seen:\\ An Honest Protocol for Generalization on xBD}
@@ -67,7 +74,7 @@ Most published work on building damage from satellite images uses xBD, so we sta
 
 \textbf{The dataset and the challenge.} Gupta et al.\ \cite{gupta2019} released xBD in 2019 with the xView2 challenge: 850,736 building annotations over 45,362\,km$^2$ of imagery from 19 disasters. The challenge score is $0.3\times$ localization F1 $+\,0.7\times$ damage F1, where the damage F1 is the harmonic mean of the four per-class F1 scores, so the worst class pulls it down hard. The official baseline shows how much: a localization F1 of 0.805 but a damage F1 of only 0.034, because its major-damage F1 was below 0.01 (as tabulated in \cite{chen2022}). In our project the footprints are given, so we only do the second part, grading each known building.
 
-\textbf{Strong models on the standard split.} The winning xView2 solution was an ensemble of siamese UNets with several encoders and three seeds each, scoring 0.804 \cite{gerard2024}. Weber and Kan\'e \cite{weber2020} showed that fusing pre and post features, instead of using the post image alone, gives a large improvement (about 0.741). ChangeOS \cite{zheng2021} frames the task as object-based semantic change detection and trains localization and damage together. BDANet \cite{shen2021} uses two stages, a U-Net that finds the buildings and a second network with cross-directional attention between the pre and post features. DamFormer \cite{chen2022} replaces the CNN encoder with a siamese transformer and reaches 0.770, yet its minor-damage F1 is still only 0.568 against 0.899 for no damage. Gerard et al.\ \cite{gerard2024} stripped the winning solution down to a single ResNet-34 U-Net and got about 0.73, only around two points below the original, which suggests most of the heavy engineering adds little. Two things are common to all of these: a two-branch design with shared weights for the two dates, and minor and major damage as the weakest classes.
+\textbf{Strong models on the standard split.} The winning xView2 solution was an ensemble of siamese UNets with several encoders and three seeds each, scoring 0.804 \cite{gerard2024}. Weber and Kan\'e \cite{weber2020} showed that fusing pre and post features, instead of using the post image alone, gives a large improvement (about 0.741). ChangeOS \cite{zheng2021} frames the task as object-based semantic change detection and trains localization and damage together. BDANet \cite{shen2021} uses two stages, a U-Net that finds the buildings and a second network with cross-directional attention between the pre and post features. DamFormer \cite{chen2022} replaces the CNN encoder with a siamese transformer and reaches 0.770, yet its minor-damage F1 is still only 0.568 against 0.899 for no damage. Gerard et al.\ \cite{gerard2024} stripped the winning solution down to a single ResNet-34 U-Net and got about 0.73, around two points below their own reproduction of it, which suggests most of the heavy engineering adds little. Two things are common to all of these: a two-branch design with shared weights for the two dates, and minor and major damage as the weakest classes.
 
 \textbf{Generalizing to a new disaster.} All the numbers above come from the official split, where the test tiles come from disasters that are also in training. A few papers look at the harder case. Xu et al.\ \cite{xu2019} trained and tested on different earthquakes. Nex et al.\ \cite{nex2019} tested a damage CNN in operational conditions and found that performance depends strongly on how similar the new images are to the training ones. Valentijn et al.\ \cite{valentijn2020} trained on 13 xBD disasters and five hazard types and found useful transfer, better with some fine-tuning on the new event. The most direct study is by Benson and Ecker \cite{benson2020}: with eight later disasters held out, a two-stream ResNet-50 dropped from 0.74 in-distribution to 0.44 out-of-distribution, while Dual-HRNet dropped from 0.75 to 0.61, so the in-distribution score did not predict the out-of-distribution one. Gerard et al.\ \cite{gerard2024} saw the same thing per class: on unseen disasters, minor-damage F1 dropped by about 20\% and major-damage F1 by about 50\%. This is the setting of our project, and the main reason we never report a random-split number as our result.
 
@@ -83,9 +90,9 @@ Most published work on building damage from satellite images uses xBD, so we sta
 \toprule
 work & method & evaluation & reported result & limitation\\
 \midrule
-Gupta et al.\ 2019 \cite{gupta2019} & xView2 baseline & official split & overall 0.265, damage F1 0.034 & damage classes barely learned\\
+Gupta et al.\ 2019 \cite{gupta2019} & xView2 baseline & official split & overall 0.265, damage F1 0.034 (from \cite{chen2022}) & damage classes barely learned\\
 Weber and Kan\'e 2020 \cite{weber2020} & pre/post feature fusion & official split & overall about 0.741 & same-disaster test only\\
-Zheng et al.\ 2021 \cite{zheng2021} & ChangeOS, object-based change detection & official split & overall 0.755 (pixel version) & same-disaster test only\\
+Zheng et al.\ 2021 \cite{zheng2021} & ChangeOS, object-based change detection & official split & overall 0.755 (pixel version, from \cite{chen2022}) & same-disaster test only\\
 Chen et al.\ 2022 \cite{chen2022} & DamFormer, siamese transformer & official split & overall 0.770, minor F1 0.568 & minor damage still weak\\
 Valentijn et al.\ 2020 \cite{valentijn2020} & CNN, transfer study & 13 disasters, 5 hazards & transfers, better with fine-tuning & needs labels from the new event\\
 Benson and Ecker 2020 \cite{benson2020} & two-stream ResNet-50, Dual-HRNet & disasters held out & 0.74 in-distribution vs 0.44 to 0.61 out & two models, few folds\\
@@ -98,7 +105,7 @@ Hasan and Yeum 2026 \cite{hasan2026} & disaster-conditioned graph attention & xB
 
 \textbf{Gaps we address.} Four limitations come up again and again. (1) Headline numbers come from the official split, which overestimates how a model does on the next disaster \cite{benson2020,gerard2024}. (2) Results come from single training runs without uncertainty estimates, so differences of one or two points cannot be judged. (3) Minor and major damage are the bottleneck everywhere, and are rarely analysed in detail. (4) Little work checks whether extra context data could have been known when the disaster happened. Our project does not propose a new architecture. It measures how far standard, cheap models get on unseen disasters under a protocol that addresses (1) and (2), analyses (3) in detail, and enforces a time rule for (4).
 
-\section{Models and Datasets}
+\section{Dataset(s), Data Preparation, and EDA}\label{sec:data}
 \subsection{The xBD data we use}
 We use the ten disasters of xBD's main training release (tier 1): two wildfires, four hurricanes (two of which, Florence and Harvey, behave like floods because most of their damage is flooding), a flood, an earthquake, a tsunami and a volcanic eruption. Together they hold 2,241 image tiles and 159,794 labelled buildings, from WorldView-2, WorldView-3 and GeoEye-1 at roughly 0.8\,m per pixel. The median building covers 666 pixels, about 26 by 26, so a small house is only a few dozen pixels wide and light roof damage is often barely visible (Fig.~\ref{fig:samples}).
 
@@ -150,6 +157,7 @@ total & 85,273 & 60,831 & 8,913 & 7,592 & 7,937\\
 \subsection{Test settings and how leakage is avoided}
 The test set is always one or more whole disasters that the model never sees during training. In \emph{michael}, hurricane Michael is held out (10,000 buildings, all four classes well represented). In \emph{fires}, the Santa Rosa and SoCal wildfires are held out together (20,000 buildings). Only 147 of them are minor and 95 major, so on the fires we always report support counts and a 3-class score as well. We did not use the earthquake, tsunami or volcano as test sets because some classes barely exist there. Hurricane Matthew is the validation disaster in both settings and is never trained on when a decision is made. Every run records its exact split, and the data loader asserts that no test or validation disaster is in the training set. Class weights and feature scaling are computed on the training disasters only. When we added the tier 3 disasters, the Woolsey fire was excluded from the fires setting because it is the same event as our SoCal test set.
 
+\section{Methodology and Experimental Design}
 \subsection{Models}
 All networks share an ImageNet-pretrained ResNet-18 \cite{he2016,deng2009}. It is small (11.2\,M parameters), trains in about a minute per epoch on a laptop GPU, and has a strong pretrained starting point. This mattered more than we expected: the same model trained from scratch loses 0.06 macro-F1 on Michael while matching the pretrained one on seen disasters (0.794 vs 0.803), so ImageNet features mainly help the model transfer. A small network also let us train every configuration three times. We feed the images in three ways:
 \begin{itemize}
@@ -162,7 +170,9 @@ All networks share an ImageNet-pretrained ResNet-18 \cite{he2016,deng2009}. It i
 
 \textbf{Training recipe.} AdamW \cite{loshchilov2019} with learning rate $3\times10^{-4}$ and weight decay $10^{-4}$, a cosine schedule \cite{loshchilov2017}, batch size 64, mixed precision, and cross-entropy with square-root inverse-frequency class weights. In the final protocol every run trains for a fixed 12 epochs, and the model we keep is the average of the weights after epochs 9 to 12 (stochastic weight averaging, SWA \cite{izmailov2018}), with batch-norm statistics recomputed on the training data.
 
-\textbf{Baselines.} As a reference without deep learning, we trained a logistic regression and gradient-boosted trees on 34 hand-made change features per building (colour statistics of the pre, post and difference images, centre versus border change, edge energy, pre/post correlation, a brightness histogram), plus the majority-class predictor.
+\textbf{Hyperparameter selection.} We did not search over the learning rate, weight decay, batch size or schedule. They are common defaults for fine-tuning a pretrained CNN with AdamW, and a batch of 64 fits in the memory of our laptop GPU even for the siamese model, which runs two images per building. The 128 pixel input follows from the architecture, as explained in Section~\ref{sec:data}. The choices that could matter, such as square-root against full inverse class weights, the input views, the heads and the smoothing strength, were tested one at a time under the keep rule on Matthew (Section~\ref{sec:protocol}) and never on the test disasters.
+
+\textbf{Baselines.} As a reference without deep learning, we trained a logistic regression and gradient-boosted trees on 34 hand-made change features per building (colour statistics of the pre, post and difference images, centre versus border change, edge energy, pre/post correlation, a brightness histogram), plus the majority-class predictor. Both use scikit-learn defaults with balanced class weights: logistic regression with an L2 penalty, $C=1$ and standardised features, and histogram gradient boosting with learning rate 0.1, at most 31 leaves per tree and 200 rounds.
 
 \subsection{Metrics}
 Our headline metric is macro-F1, the mean of the four per-class F1 scores, so the majority class cannot hide a failure on the damage classes. Predicting ``no damage'' everywhere already gives 65\% accuracy on Michael and 79\% on the fires, so accuracy is reported but not trusted. We also report the xView2 damage-F1 (harmonic mean of the per-class F1), the 3-class macro-F1 where minor and major are merged into one ``damaged'' class, the ordinal MAE, and the expected calibration error (ECE \cite{guo2017}, 15 bins).
@@ -179,6 +189,8 @@ From 5 December on we used the following protocol. Each rule was written into \t
 \end{enumerate}
 
 \textbf{Paired tile bootstrap.} To compare two models on the test set we resample whole tiles with replacement (1,000 resamples), score both models on the same resampled buildings, and report the 2.5 and 97.5 percentiles of the difference \cite{efron1993}. We resample tiles rather than buildings because buildings on the same tile share the same image and neighbourhood, so they are not independent. A difference is called significant only when this 95\% interval excludes zero.
+
+\textbf{Code and reproducibility.} All code, the dated decision rules, run logs and result files are in our repository, \url{https://github.com/Karim-Hajj-Ali/EECE_693_Project} (branch \texttt{matthew-val}). Images, crops and model weights are not included (Section~\ref{sec:ethics}).
 
 \subsection{How we answered the progress-report feedback}\label{sec:ta}
 The progress report got three concrete comments from the TA. Table~\ref{tab:ta} lists each one, what we did, and where the answer is in this report.
