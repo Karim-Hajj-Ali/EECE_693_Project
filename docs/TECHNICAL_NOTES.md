@@ -1912,3 +1912,13 @@ Sections 31.21 (showcase full-data model: refit of the validated recipe with the
 (AdaBN, test-time batch-norm adaptation) were written before any of their runs. Their code and job lists
 were not run or tested on the PC yet, so they live on the branch `wip-showcase-adabn` and not on
 `matthew-val`. Merge them here only after they have been tested and run.
+
+### 31.26 Neighbour context v1, fires: not kept (applied 13 Dec 2026, 19:02 Beirut; Matthew only)
+
+Matthew macro-F1 (3 seeds, `p1b_base_fires_s*`): lambda 0 = 0.293; 0.1 = 0.293; 0.2 = 0.292; 0.3 = 0.292;
+0.5 = 0.289. lambda* = 0.1 is not kept (diff -0.0004, margin 0.0145, 2/3 seeds above the lambda = 0 mean).
+Condition (a) of rule 31.2 fails: the change is far smaller than the seed spread. Each larger lambda is
+lower again, as for Michael. The test is scored only as a report-only number at lambda 0.1, as for
+Michael. The official fires number (0.410) does not change. Script: scripts/neighbour_decide.py
+(decision run on 13 Dec, 19:01 Beirut, on copies of the PC's val_predictions.npz; before this entry was
+written the test files were opened only to check their keys and building counts, no test score was computed).
