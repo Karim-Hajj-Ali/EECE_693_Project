@@ -32,7 +32,9 @@ def build(backbone: str, weights: str | None):
         cfg = m.pretrained_cfg
         return m, tuple(cfg["mean"]), tuple(cfg["std"]), {"timm_tag": cfg.get("tag"), "hf_hub_id": cfg.get("hf_hub_id")}
     m = timm.create_model("vit_large_patch16_224", pretrained=False, num_classes=0)
-    ck = torch.load(weights, map_location="cpu", weights_only=False)
+    import argparse as _ap
+    torch.serialization.add_safe_globals([_ap.Namespace])   # the checkpoint stores its training args
+    ck = torch.load(weights, map_location="cpu", weights_only=True)   # tensors only, no arbitrary unpickling
     sd = ck.get("model", ck)
     enc = {k: v for k, v in sd.items() if not (k.startswith("decoder") or k == "mask_token")}
     dropped = sorted(set(sd) - set(enc))
