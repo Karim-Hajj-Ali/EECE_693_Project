@@ -1922,3 +1922,14 @@ lower again, as for Michael. The test is scored only as a report-only number at 
 Michael. The official fires number (0.410) does not change. Script: scripts/neighbour_decide.py
 (decision run on 13 Dec, 19:01 Beirut, on copies of the PC's val_predictions.npz; before this entry was
 written the test files were opened only to check their keys and building counts, no test score was computed).
+
+### 31.28 Satellite-pretrained backbone (SatMAE), frozen, with a trained head (written 13 Dec 2026, 19:26 Beirut, before any of its runs)
+
+Idea (TA's suggestion, asked for by Karim Zarzour): replace ImageNet pretraining by satellite pretraining. The released SatMAE ViT-Large/16 (fMoW-RGB, non-temporal, 224 px) is too large to fine-tune on our 8 GB GPU, so the encoder is frozen and only a small head is trained (transfer learning).
+- Features: each post-disaster crop from crops64 (10 tier-1 disasters), upsampled to 224 (bilinear), normalised as the checkpoint expects; one 1024-d vector per building = mean of the patch tokens of the last block (CLS if the checkpoint has no pooled output), fp16 inference, no augmentation. After image only, for both settings, so candidate and reference see the same input.
+- Reference (same everything, only the pretraining differs): ImageNet ViT-Large/16 at 224 px from timm (vit_large_patch16_224, ImageNet-21k then 1k), same pooling, same head.
+- Head: MLP 1024 -> 256 -> 4 (ReLU, dropout 0.2), features standardised with mean/sd of the training disasters only, AdamW lr 1e-3, weight decay 1e-4, batch 512, 30 epochs, cosine, sqrt inverse class weights from the training disasters, seeds 0/1/2. No early stopping, no epoch chosen by any score.
+- Training disasters as in the fires/michael settings with hurricane-matthew held out (validation). Decision per setting with rule 31.2 on Matthew macro-F1: SatMAE head vs ImageNet head. Test (michael; santa-rosa + socal) reported only: 3-seed ensembles, paired tile bootstrap, per-class F1 with supports, 3-class; the official numbers (0.405 / 0.410) are shown next to it for context and do not change.
+- If kept for a setting: refit the head with Matthew in training (same recipe, 3 seeds) and report it as "SatMAE frozen + head" next to the official number, never instead.
+- If the SatMAE checkpoint cannot be downloaded or loaded (key mismatch beyond the decoder/mask token), the experiment is recorded as not run, with the reason.
+- Time limit: whatever is not finished by 22:30 Beirut on 13 Dec is recorded as not finished (31.29) and nothing partial is reported as a result.
