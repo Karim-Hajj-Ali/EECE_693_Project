@@ -1971,3 +1971,19 @@ Reading: with Matthew in training the wind expert did not add to the generalist 
 (0.456 vs 0.465 generalist alone), unlike the Matthew-held-out experts track (31.20, +0.012). The expert
 raises minor-damage recall but turns many no-damage buildings into minor (no-damage F1 0.776 -> 0.744).
 The 96 px refit is also slightly below the 64 px T2. Both differences are test numbers and change nothing.
+
+### 31.29 SatMAE frozen backbone (31.28): not kept in either setting (decided 13 Dec 2026, 20:25 Beirut; Matthew only)
+
+Features extracted 20:12-20:24 (scripts/satmae_frozen.py; 85,273 buildings of crops64, post image, 224 px, fp16).
+SatMAE checkpoint: fmow_pretrain.pth (SatMAE ViT-Large, fMoW-RGB, non-temporal, epoch 799, Zenodo record
+7369797), loaded into timm vit_large_patch16_224: 294 encoder tensors, 104 decoder/mask_token keys dropped,
+nothing missing or unexpected. Reference: timm vit_large_patch16_224.augreg_in21k_ft_in1k. Heads as in 31.28
+(scripts/satmae_head.py, reports/results/satmae_frozen.json).
+Matthew macro-F1 (10,000 buildings), seeds 0 / 1 / 2:
+- michael (65,273 training buildings): SatMAE 0.244 / 0.239 / 0.242 (mean 0.242) vs ImageNet 0.259 / 0.257 /
+  0.259 (mean 0.258). Diff -0.0165, margin 0.0022, 0/3 seeds above: not kept.
+- fires (55,273 training buildings): SatMAE 0.186 / 0.183 / 0.182 (mean 0.184) vs ImageNet 0.259 / 0.257 /
+  0.263 (mean 0.260). Diff -0.0762, margin 0.0027, 0/3 seeds above: not kept.
+No refit is run. The test is scored next as report only (selection heads, 3-seed ensembles). Both frozen
+heads are also far below the fine-tuned ResNet-18 references on Matthew (about 0.29-0.30), so frozen
+ViT-L features are not competitive here whatever the pretraining; the official numbers do not change.
