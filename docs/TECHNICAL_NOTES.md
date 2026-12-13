@@ -1950,3 +1950,24 @@ this refit is chosen by any score.
 - **This is the project's showcase full-data number, whatever its value.** It is reported next to the
   official 0.405 (10 disasters) and T2 0.470 (64 px, no expert), with paired tile-bootstrap CIs, and next to
   the generalist alone (mean of TTA(F_s)). None of these numbers replaces another by test score.
+
+### 31.27 Showcase full-data model (31.21): result (13 Dec 2026, 20:13 Beirut)
+
+Run exactly as 31.21 and scripts/jobs/showcase_full.csv on 13 Dec, 19:23-20:04, from checkout E (7d25dec):
+generalists `f_gen96_michael_s0-2` (post_only, crops96_full, 18 training disasters incl. Matthew, 12 epochs,
+SWA 9-12, ordinal), then wind experts `f_wind96_michael_s0-2` (--init-from the matching generalist, 3 epochs,
+lr 1e-4, SWA over 3 epochs, trained on florence, harvey, matthew, joplin, moore, tuscaloosa only), 4-way flip
+TTA on all six, P = mean over s of (0.5 TTA(F_s) + 0.5 TTA(W_s)). Nothing was chosen by any score.
+Scored with scripts/showcase_score.py (reports/results/showcase_michael.json, .md), 10,000 Michael buildings,
+paired tile bootstrap over 331 tiles, 1000 resamples.
+- Showcase (generalist + wind expert, ensemble + TTA): macro-F1 0.456, 3-class 0.561, damage-F1 0.401,
+  accuracy 0.609. Per class F1: no-damage 0.744 (n = 6527), minor 0.439 (n = 2288), major 0.278 (n = 854),
+  destroyed 0.362 (n = 331).
+- Generalist alone (ensemble + TTA of F_s): macro-F1 0.465, 3-class 0.578.
+- vs official p3_final_michael (0.405): +0.051 [+0.036, +0.066]; 3-class +0.039 [+0.024, +0.056].
+- vs T2 t2_c6ord_michael (0.470): -0.014 [-0.024, -0.005]; 3-class -0.022 [-0.035, -0.010].
+Reported whatever its value; it does not replace the official 0.405 or the T2 0.470.
+Reading: with Matthew in training the wind expert did not add to the generalist on the Michael test
+(0.456 vs 0.465 generalist alone), unlike the Matthew-held-out experts track (31.20, +0.012). The expert
+raises minor-damage recall but turns many no-damage buildings into minor (no-damage F1 0.776 -> 0.744).
+The 96 px refit is also slightly below the 64 px T2. Both differences are test numbers and change nothing.
