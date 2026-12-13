@@ -66,6 +66,32 @@ written up in TECHNICAL_NOTES:
   FLOPs yet is slower on the GPU. Adding the context gets the same +0.03 as ResNet-50 for almost no
   cost. TECHNICAL_NOTES Section 27, with a table of which model fits which deployment situation.
 
+## Update, 6 Dec: validation on hurricane-matthew (answers the GA feedback)
+
+- **Matthew val vs tiles.** 18 runs (3 models x 3 seeds x 2 settings), matthew never trained on and
+  used to pick the epoch. Tiles still say 0.65 to 0.69, matthew says 0.24 to 0.32, the test is 0.28 to
+  0.36. Matthew gives a realistic estimate of performance on an unseen disaster (always a bit below the
+  test, by 0.00 to 0.08), but it does not choose models or epochs better than the tiles: Spearman with
+  test -0.67 on michael (roughly backwards) and +0.17 on the fires, and the tiles' epoch scored higher on
+  test in both settings (+0.015 and +0.013). On michael matthew's score mostly measures minor damage
+  (matthew is 49.5% minor and the model barely predicts it), so it is flat and its epoch picks are noise.
+- **Official numbers (matthew's epoch):** michael post_only 0.315 ± 0.053, early 0.300 ± 0.010, siamese
+  0.290 ± 0.016; fires post_only 0.280 ± 0.030, early 0.345 ± 0.002, siamese 0.359 ± 0.040. About
+  0.02 to 0.07 lower than before, mostly because matthew is gone from training (it holds most of
+  the minor damage).
+- **Final model by the fixed rule:** michael post_only (8 epochs), fires early (6 epochs), refit with
+  matthew back in training: **michael 0.357 ± 0.018 (3 classes 0.465), fires 0.380 ± 0.015 (3 classes
+  0.507)**. Same level as the old tile-selected runs, but now nothing was picked on test. Adding matthew
+  back gives +0.034 (michael) and +0.024 (fires) over the matthew-validated runs. The michael pick is a
+  tie (0.001 apart on matthew, the rule took the cheaper model). On the fires the old siamese (0.407)
+  would have been better, but matthew picked early and we kept to the rule; matthew rewards minor
+  damage, which the fire test barely has. The final michael model is badly calibrated (ECE 0.178).
+- **Hazard context warning:** the fires result (0.417) uses final fire perimeters, close to a label proxy,
+  so it's a possible leak, and it was kept after looking at test. Exploratory only, not in the final model.
+- **No floods, 3 seeds:** macro-F1 unchanged. Siamese major-damage F1 0.111 → 0.179 (up in every
+  seed, CI excludes 0 in 2 of 3), post_only mixed. Without the floods siamese simply predicts major
+  more often, which helps major F1 and costs minor. TECHNICAL_NOTES Section 29, run log R26/R27.
+
 ## Not started yet
 
 - **footprint mask (25 Nov):** the model gets the building's own footprint as a 4th input channel, so it

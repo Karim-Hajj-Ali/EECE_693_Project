@@ -77,6 +77,10 @@ python -m xbd_damage.human_eval score --model-runs siamese=runs/siamese_*_s?
 
 # footprint mask channel + 128 px crops (TECHNICAL_NOTES Section 28)
 # on Colab: notebooks/colab_mask.ipynb with scripts/run_queue.sh (96 px crops, see Section 28)
+
+# validation on hurricane-matthew (TECHNICAL_NOTES Section 29); training PC: docs/PC_SETUP.md
+powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set pc -CropSize 96 -ShardsBig data\crops96 -PushResults
+python -m xbd_damage.val_protocol --runs runs
 python -m xbd_damage.crops --index data/index.csv --out data/crops128 --size 128 --mask
 powershell -ExecutionPolicy Bypass -File scripts\run_queue.ps1 -Set mask
 python -m xbd_damage.footprint_analysis --shards data/crops128 --name michael `
@@ -108,6 +112,8 @@ src/xbd_damage/
   robustness.py     image corruptions, colour matching, FGSM / PGD / "hide the damage" attacks
   failure_analysis.py  test accuracy by tile edge, building size and image acquisition
   footprint_analysis.py  footprint-mask experiment: scores by building size and crowding, paired bootstrap
+  batches.py    fast training batches (whole batches from memory, augmentation on the GPU)
+  val_protocol.py  matthew validation vs tile validation: rankings, rank correlation, epoch choice
   ghsl.py           GHSL 2015 population around each building (+ population-only baseline)
   fusion.py         late fusion of the image model with the population context, missing-context check
   human_eval.py     labelling page for people + scoring (kappa) against xBD and the model

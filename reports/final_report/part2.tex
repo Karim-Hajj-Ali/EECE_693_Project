@@ -1,0 +1,466 @@
+\section{Results and Benchmarking}
+We report results in the order we obtained them, because the later protocol only makes sense against the earlier one. All test numbers are 4-class macro-F1 on the held-out disaster unless stated otherwise.
+
+\subsection{Baselines and the first deep models}
+Table~\ref{tab:base} shows the classical baselines next to our three networks as they were trained before the protocol change. Every network beats the hand-made features clearly on Michael. The gradient-boosted trees reach 0.59 macro-F1 on tiles of the training disasters but only 0.28 on Michael, a first sign of how badly hand-made change features transfer. On the fires the siamese network is the clear winner: comparing the two dates matters most when a building burned down. A test-time ablation confirmed that the fusion models really use the pre image: replacing it with the pre image of another building changes 27 to 40\% of their predictions and costs the siamese model 0.052 macro-F1 on the fires, but only 0.014 on Michael.
+
+\begin{table}[t]
+\caption{Baselines and the three networks under the earlier protocol (validation on training tiles). Networks: mean $\pm$ sd over three seeds, and the 3-seed ensemble.}
+\label{tab:base}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{michael} & \multicolumn{2}{c}{fires}\\
+model & mean $\pm$ sd & ens. & mean $\pm$ sd & ens.\\
+\midrule
+majority class & 0.197 & & 0.220 & \\
+logistic regression (34 feat.) & 0.264 & & 0.337 & \\
+boosted trees (34 feat.) & 0.277 & & 0.356 & \\
+post\_only ResNet-18 & 0.362 $\pm$ 0.017 & 0.363 & 0.359 $\pm$ 0.023 & 0.371\\
+early fusion ResNet-18 & 0.373 $\pm$ 0.015 & 0.387 & 0.371 $\pm$ 0.019 & 0.382\\
+siamese ResNet-18 & 0.359 $\pm$ 0.011 & 0.365 & 0.407 $\pm$ 0.006 & 0.421\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This is also where the TA's comment applies. The best-looking cells of Table~\ref{tab:base} can only be identified by looking at the test set, and the seed spread (up to 0.023) is as large as most of the differences between models. They are a starting point, not a result we can defend.
+
+\subsection{Random split versus a held-out disaster}\label{sec:random}
+To see how optimistic the usual evaluation is, we trained the same models with the same code on a random tile split of all ten disasters. The post\_only model scores 0.750 and the siamese model 0.755 there, against 0.36 to 0.41 on held-out disasters. The random split roughly doubles the score. It also hides a design question: on the random split the pre image adds almost nothing (+0.005), while on the held-out fires it adds about +0.05. Change detection only pays off when the model has to generalize, which is exactly the situation a random split never tests.
+
+\subsection{Candidates under the Matthew protocol}
+With Matthew as the validation disaster, we first trained the base configuration for each setting (post\_only for michael, early fusion for the fires, both chosen on Matthew on 6 December) and then nine candidate changes, each changing one thing, three seeds each: inverse instead of square-root class weights (C2), a hazard and terrain context branch with and without fire perimeters (C1, Section~\ref{sec:multi}), a footprint mask channel on 96 pixel crops (C3), ResNet-50 (C4), focal loss with $\gamma=2$ (C5, \cite{lin2017}), the ordinal head (C6), mild brightness and contrast jitter (C7) and CLAHE contrast equalisation (C8, \cite{zuiderveld1994}).
+
+Only the ordinal head on michael passed the rule, and only just: +0.0131 against a margin of 0.0124, with 2 of 3 seeds above the reference. On the fires nothing passed, so the fire model stayed the base early fusion network. The rule rejected 16 of the 17 candidate and setting pairs, and no change raised the Matthew score by more than about 0.013. Since more candidates mean more chances that one passes by luck, we say plainly that the one kept change is borderline. We still followed the rule, because changing a decision after seeing other numbers is exactly what the protocol is there to prevent.
+
+\subsection{Official final models}\label{sec:final}
+The chosen configurations (michael: post\_only with the ordinal head; fires: early fusion) were retrained with Matthew in training, three seeds each, and scored once (Table~\ref{tab:final}, Fig.~\ref{fig:final}).
+
+\begin{table*}[t]
+\caption{Official final models. Each row adds one step; the ``ensemble + TTA'' row of each block is the official number. CI: paired tile bootstrap against the Phase 1 base (same code, Matthew held out, also ensembled with TTA), which scores 0.366 on Michael and 0.380 on the fires.}
+\label{tab:final}
+\centering\small
+\begin{tabular}{llcccccc}
+\toprule
+setting & model & macro-F1 & damage-F1 & 3-class & accuracy & ord.\ MAE & ECE\\
+\midrule
+\multirow{4}{*}{michael} & single seed (mean $\pm$ sd) & 0.392 $\pm$ 0.003 & 0.305 & 0.503 & 0.581 & 0.535 & 0.246\\
+ & 3-seed ensemble & 0.400 & 0.306 & 0.515 & 0.595 & 0.513 & 0.181\\
+ & \textbf{ensemble + TTA} & \textbf{0.405} & 0.315 & 0.522 & 0.597 & 0.509 & 0.171\\
+ & vs base [95\% CI] & +0.039 [+0.021, +0.056] & +0.093 & +0.050 & & & \\
+\midrule
+\multirow{4}{*}{fires} & single seed (mean $\pm$ sd) & 0.393 $\pm$ 0.017 & 0.041 & 0.525 & 0.746 & 0.473 & 0.137\\
+ & 3-seed ensemble & 0.407 & 0.037 & 0.545 & 0.779 & 0.412 & 0.050\\
+ & \textbf{ensemble + TTA} & \textbf{0.410} & 0.034 & 0.551 & 0.787 & 0.394 & 0.032\\
+ & vs base [95\% CI] & +0.031 [+0.022, +0.040] & +0.023 & +0.036 & & & \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figs/final_results.png}
+\caption{Left: test macro-F1 of the Phase 1 base, our earlier best under the old protocol, the official final models and the full-data model of Section~\ref{sec:tier3}. Right: per-class F1 on Michael. The full-data model gains most on minor and major damage.}
+\label{fig:final}
+\end{figure*}
+
+Both final models beat the base with intervals that exclude zero, on 4-class and 3-class macro-F1. The damage-F1 gain for Michael is also significant (+0.093 [+0.060, +0.120]); for the fires the damage-F1 interval includes zero ([$-$0.008, +0.052]), because minor and major F1 on the fires stay near zero (0.011 and 0.042 on 147 and 95 buildings). Ensembling and TTA both help a little, and ensembling mostly fixes calibration: on Michael the ECE drops from 0.246 for a single model to 0.171. We recomputed both official numbers and their confusion matrices from the saved prediction files on 13 December, and they match exactly.
+
+One honest caveat about Michael: in Phase 1, with Matthew held out, the ordinal head alone scored 0.341 on the test, below the base (0.366). Matthew chose it and we kept that choice, but most of the final model's gain comes from putting Matthew, a second hurricane with many minor-damage buildings, back into training. This was the first strong hint that which disasters are in training matters more than the model changes.
+
+\subsection{More disasters: the xBD tier 3 data}\label{sec:tier3}
+The idea of using the full xBD release came from our own discussion (Karim Zarzour). We wrote the rule before building any crop: the only change is the training data, the ten original disasters plus the nine tier 3 ones, everything else identical to Phase 1, decision on Matthew with the same keep rule (Table~\ref{tab:t3}).
+
+\begin{table}[t]
+\caption{Adding the nine tier 3 disasters (T1). Decision on Matthew only; test numbers reported but not used. Test: 3-seed ensembles, tile bootstrap of T1 minus reference.}
+\label{tab:t3}
+\centering\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lccc}
+\toprule
+setting & Matthew: ref.\ $\to$ T1 (seeds) & verdict & test diff.\ [95\% CI]\\
+\midrule
+michael & 0.275 $\to$ 0.303 (3/3) & kept & +0.121 [+0.103, +0.138]\\
+fires & 0.293 $\to$ 0.262 (0/3) & not kept & +0.067 [+0.053, +0.083]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On Michael, both Matthew and the test agree, and the effect is large (test 0.340 $\to$ 0.461). Minor-damage F1 goes from 0.080 to 0.369 and major-damage F1 from 0.104 to 0.249. The tornadoes (wind damage) and the Nepal flood (many minor and major buildings) are the likely reasons. Since T1 was kept, we trained the full-data model (T2, Matthew also in training, three seeds, ensemble + TTA). It scores 0.470 macro-F1 on Michael, +0.065 [+0.050, +0.079] above the official model, with minor F1 0.425, major F1 0.280 and 3-class macro-F1 0.583. The official number of the project stays 0.405, because that was the model planned from the start; the full-data model answers the question ``what does more data buy?''.
+
+On the fires, Matthew said the model got worse with more data, while the fire test improved clearly (0.379 $\to$ 0.446). Our rule follows Matthew, so tier 3 is not kept for the fires and the test improvement is reported only. We think this disagreement is a finding in itself (Section~\ref{sec:valtest}).
+
+\subsection{Comparison with the literature: leave-one-event-out}
+Our two test settings are not directly comparable with published numbers, so we also ran a leave-one-event-out sweep fixed before any run: early fusion, 64 pixel crops, 12 epochs with SWA, seed 0, each of the ten disasters held out once. Pooled over all 85,273 held-out buildings the 4-class macro-F1 is 0.411 (3-class 0.525). Per event it ranges from 0.472 (Palu) down to 0.142 (Mexico, where 43 of 10,000 buildings are damaged). Hasan and Yeum \cite{hasan2026} report a pooled 0.433 for their patch-only model and 0.503 for their graph model. The setups differ (they freeze the patch encoder and train graph heads; we cap each event and use one seed), so this compares levels rather than methods, but it places our simple patch model close to the published patch-only number.
+
+\subsection{Extra experiments: experts and neighbours}\label{sec:extra}
+With the tier 3 data and 96 pixel crops we ran a short track of extra ideas, each with its own rule written first and decided on Matthew (Table~\ref{tab:extra}). Several of these ideas came from the team's discussions (Karim Zarzour): a generalist plus disaster-type experts, two zoom levels, mixing after-only and before+after models, and using the neighbours' evidence.
+
+\begin{table}[t]
+\caption{Extra track (tier 3 data, Matthew held out). For mixtures of two models the fair reference is the average of two generalists with different seeds. Test: 3-seed ensembles, no TTA, reported only.}
+\label{tab:extra}
+\centering\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{L{2.65cm} L{1.75cm} c L{1.85cm}}
+\toprule
+candidate & Matthew: cand.\ vs ref.\ (seeds) & kept & test diff.\ [95\% CI]\\
+\midrule
+\multicolumn{4}{l}{\emph{michael}}\\
+two views (crop + centre 80\%) & 0.285 vs 0.303 (0/3) & no & +0.022 [+0.007, +0.038]\\
+generalist + wind expert & 0.316 vs 0.297 (3/3) & yes & +0.012 [+0.004, +0.020]\\
+before + after model alone & 0.267 vs 0.303 (0/3) & no & +0.028 [+0.008, +0.049]\\
+after-only + before/after mix & 0.274 vs 0.297 (0/3) & no & +0.031 [+0.016, +0.046]\\
+neighbour smoothing, $\lambda=0.1$ & 0.301 vs 0.303 & no & $-$0.006 [$-$0.010, $-$0.001]\\
+\midrule
+\multicolumn{4}{l}{\emph{fires}}\\
+neighbour smoothing, $\lambda=0.1$ & 0.293 vs 0.293 (2/3) & no & +0.002 [+0.000, +0.003]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Wind expert.} The wind expert is a copy of the generalist fine-tuned for three epochs on the wind disasters only (Florence, Harvey and the three tornadoes) and averaged 50/50 with it. We checked that this comparison is fair: the reference is the average of two generalists with different seeds, so the gain is not just a two-model ensemble, and no test or validation building entered the expert's fine-tuning. It beats two averaged generalists on Matthew in all three seeds and on the Michael test, and raises minor-damage F1 from 0.355 to 0.386. Here the validation disaster has the same type as the expert, which is the situation where Matthew is trustworthy.
+
+\textbf{Refit of the wind expert.} Because the wind expert passed, a rule written on 12 December, before any of its runs, refits it like the official models: 19 disasters, 96 pixel crops, Matthew in training, three seeds, ensemble + TTA, and to report it whatever the value. It scores 0.456 macro-F1 on Michael (3-class 0.561; minor F1 0.439, major 0.278), +0.051 [+0.036, +0.066] above the official model but $-$0.014 [$-$0.024, $-$0.005] below the T2 full-data model, and its own generalist alone scores 0.465. So after the refit, the expert no longer adds anything: it mostly moves buildings from no damage to minor. More data is again what lifts Michael. This model is reported next to the official numbers and does not replace them.
+
+\textbf{Neighbour smoothing.} We blend each building's probabilities with the average of the other buildings on the same tile, $p'_i=(1-\lambda)\,p_i+\lambda\,\bar p_{\text{tile}\setminus i}$, with $\lambda$ chosen on Matthew from $\{0.1, 0.2, 0.3, 0.5\}$ and then put through the keep rule against $\lambda=0$; $\lambda=0.1$ scored best in both settings. On michael every $\lambda$ made Matthew worse (0.303 at $\lambda=0$ down to 0.288 at 0.5), and the test agrees. On the fires, Matthew is flat to slightly worse (0.2933 at $\lambda=0$, 0.2929 at 0.1, 0.2887 at 0.5; difference $-$0.0004 against a margin of 0.0145), so it is not kept, while the fires test moves by a tiny +0.002. A fixed average pulls every building toward the tile's majority, usually ``no damage'', which erases the minority classes we care about; a learned, type-conditioned graph such as \cite{hasan2026} is the version that works.
+
+\textbf{The before image} is the most interesting disagreement: it helps on Michael (+0.03, with major F1 up by about 0.05) but hurts on Matthew in every seed, so by our rule it is not kept. Across this track, Matthew and the test disagreed on four of the six decisions, almost always on small effects.
+
+\subsection{A satellite-pretrained backbone: SatMAE}\label{sec:satmae}
+The TA suggested trying a backbone pretrained on satellite images instead of ImageNet. The released SatMAE \cite{cong2022} model is a ViT-Large/16 (about 300\,M parameters, 224 pixel input, pretrained on fMoW RGB), which is too large to fine-tune on our 8\,GB GPU. So we tested the transfer-learning variant that fits: freeze the encoder, extract one 1024-dimensional feature per building (mean of the patch tokens of the last block, post crop upsampled to 224 pixels), and train only a new head (standardisation with training statistics, then a 1024-256-4 MLP, dropout 0.2, AdamW, 30 epochs, square-root class weights, three seeds). To isolate the effect of the pretraining, the reference is the \emph{same} ViT-L/16 architecture with ImageNet weights, through the same pipeline. The rule was written and pushed before any feature was extracted. The head's hyperparameters (AdamW, learning rate $10^{-3}$, weight decay $10^{-4}$, batch size 512, 30 epochs with a cosine schedule) were fixed in that rule and not tuned, and the SatMAE and ImageNet heads used identical settings, so the comparison isolates the pretraining; a tuned head could score somewhat higher for both.
+
+\begin{table}[t]
+\caption{Frozen SatMAE vs the same frozen ViT-L/16 with ImageNet weights, same head. Matthew decides; test is report only (3-seed ensembles).}
+\label{tab:satmae}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Matthew (val.)} & \multicolumn{2}{c}{test}\\
+setting & SatMAE & ImageNet & SatMAE & ImageNet\\
+\midrule
+michael & 0.242 & 0.258 & 0.314 & 0.306\\
+fires & 0.184 & 0.260 & 0.302 & 0.345\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+SatMAE was not kept in either setting: on Matthew it was below the ImageNet reference in every seed ($-$0.017 on michael, $-$0.076 on the fires; 0 of 3 seeds above). On the test, SatMAE minus ImageNet is +0.009 [$-$0.007, +0.025] on Michael and $-$0.043 [$-$0.055, $-$0.031] on the fires. Both frozen backbones are also 0.04 to 0.08 below the fine-tuned ResNet-18 base trained on the same disasters (0.366 on Michael, 0.380 on the fires), so the main gap is frozen versus fine-tuned, not satellite versus ImageNet. Our guess, which we did not test, is that fMoW scenes show whole sites, while our inputs are single buildings of a few dozen pixels upsampled 3.5 times, and that damage cues such as roof texture and debris need features adapted to the task. A fair test of SatMAE would fine-tune at least its last blocks, which did not fit our GPU or our time.
+
+\section{Model Analysis and Robustness Evaluation}
+The error analysis below uses the official final models. The robustness, adversarial, label-noise and Grad-CAM studies were run earlier, on the three architectures of Table~\ref{tab:base} with three seeds each. Their purpose is to compare the three ways of feeding the images (post only, early fusion, siamese) under the same stress, which the final models cannot do because they are one architecture per setting; they also need many re-scorings, and the final models only existed in the last days.
+
+\subsection{Where the errors are}\label{sec:errors}
+Table~\ref{tab:cm} gives the confusion matrices of the two official models and Table~\ref{tab:errors} counts the errors. On Michael, 94.5\% of all errors involve minor or major damage, but only 12\% are swaps between minor and major. Most of them, 2,625 of 4,029, are no damage confused with minor damage, in both directions in about equal numbers. On the fires the problem is different: there are only 242 truly minor or major buildings, but many undamaged or destroyed buildings are wrongly called minor or major, and destroyed buildings called undamaged are a large error on their own. Merging minor and major raises macro-F1 by 0.12 to 0.14 in both settings. So the main difficulty is not telling minor from major. It is deciding where ``slightly damaged'' begins, on buildings about 26 pixels wide, where a few missing shingles or a tarp can be the whole difference.
+
+\begin{table}[t]
+\caption{Confusion matrices of the official models (rows true, columns predicted; ensemble + TTA).}
+\label{tab:cm}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr|rrrr}
+\toprule
+ & \multicolumn{4}{c|}{michael} & \multicolumn{4}{c}{fires}\\
+true & no & min. & maj. & dest. & no & min. & maj. & dest.\\
+\midrule
+no & 4,888 & 1,354 & 104 & 181 & 13,235 & 1,042 & 930 & 554\\
+minor & 1,271 & 845 & 119 & 53 & 77 & 8 & 43 & 19\\
+major & 358 & 361 & 111 & 24 & 22 & 17 & 37 & 19\\
+destroyed & 40 & 106 & 58 & 127 & 642 & 256 & 642 & 2,457\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{What kind of errors the official models make.}
+\label{tab:errors}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcc}
+\toprule
+ & michael & fires\\
+\midrule
+errors involving minor or major & 94.5\% & 71.9\%\\
+minor $\leftrightarrow$ major swaps & 480 (11.9\%) & 60 (1.4\%)\\
+no damage $\leftrightarrow$ destroyed swaps & 221 (5.5\%) & 1,196 (28.1\%)\\
+macro-F1, 4 classes $\to$ 3 classes & 0.405 $\to$ 0.522 & 0.410 $\to$ 0.551\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Failure cases by condition.} We split the Michael test buildings by factors a responder could know in advance and scored each group with tile-bootstrap intervals (Fig.~\ref{fig:fail}, earlier-protocol models). Three things stand out. \emph{Which image pair:} Michael was imaged in two acquisitions. Buildings in the pair with a 20 degree off-nadir pre image and a 318 day gap get 0.55 accuracy, against 0.74 to 0.77 in the other pair. The two factors are confounded with each other and with the damage itself (42\% vs 20\% damaged), so we cannot say which one matters, only that performance depends strongly on the acquisition. \emph{Building size:} the smallest quarter gets the most false alarms (28 to 31\% of undamaged buildings called damaged), while the largest quarter gets the most missed damage (73 to 82\%). \emph{Tile edges:} crops that hang over the tile edge (filled with black padding) have lower macro-F1 (0.30 to 0.34 against 0.37 to 0.40).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/failures_michael.png}
+\caption{Test accuracy on Michael by group, with 95\% tile-bootstrap intervals (earlier-protocol seed ensembles).}
+\label{fig:fail}
+\end{figure}
+
+\subsection{Sensitivity to input perturbations}
+A responder's post-disaster image may be noisy, hazy, compressed or slightly misaligned. We re-scored the held-out disasters after corrupting the post image only, with eight corruptions at five severities each, in the spirit of \cite{hendrycks2019}. All models see exactly the same corrupted images, so the comparison is paired (Fig.~\ref{fig:robust}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/robustness_michael_corruptions.png}
+\caption{Michael test macro-F1 when the post image is corrupted (mean $\pm$ sd over three seeds, earlier-protocol models).}
+\label{fig:robust}
+\end{figure}
+
+Averaged over all 40 settings, post\_only loses 27.3\% of its macro-F1 on Michael, while the two models that also see the pre image lose about 22\%. On the fires all models lose 15 to 18\%. Gaussian noise is the worst corruption for every model (a 43 to 68\% drop on Michael), and early fusion is the most noise-robust, which corrected a claim we had made with one seed (we had said siamese). The surprise is that shifting the post image by up to 8 pixels hardly changes anything, even for early fusion, which stacks the two images pixel by pixel. So the models do not rely on precise pixel-level change. We also tested an idea from the progress report, that some false alarms come from colour differences between the two dates. Matching the colour histogram of each post crop to its pre crop does cut false alarms (early fusion on Michael flags 12.6\% of undamaged buildings instead of 22.0\%), but it lowers macro-F1 for all six model and setting pairs, because more real damage is missed. Colour normalisation is not a free fix.
+
+\subsection{Adversarial stress test}
+On a fixed subset of 2,000 test buildings we ran FGSM \cite{goodfellow2015} and 10-step PGD \cite{madry2018} attacks with an $L_\infty$ budget, and a targeted PGD that tries to turn every damaged building into ``no damage''. The models are not robust at all (Table~\ref{tab:adv}). A perturbation of one grey level out of 255, invisible to a person, brings macro-F1 from about 0.36 to between 0.03 and 0.08 with FGSM and to almost zero with PGD, and a targeted budget of 2/255 hides all the damage for every model. For a system whose output decides where help goes, the input pipeline has to be trusted; the model cannot be.
+
+\begin{table}[t]
+\caption{Adversarial attacks on Michael (2,000 buildings, earlier-protocol models, mean over seeds). Last column: share of damage hidden by targeted PGD 2/255.}
+\label{tab:adv}
+\centering\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+model & clean & FGSM 1 & FGSM 4 & PGD 1 & PGD 4 & hidden\\
+\midrule
+post\_only & 0.364 & 0.033 & 0.066 & 0.000 & 0.000 & 100\%\\
+early & 0.361 & 0.065 & 0.053 & 0.020 & 0.000 & 100\%\\
+siamese & 0.359 & 0.083 & 0.107 & 0.016 & 0.000 & 100\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Robustness to imperfect ground truth}
+xBD labels are noisy, mostly between neighbouring levels. We moved 10, 20 or 40\% of the training and validation labels one level up or down at random and retrained the siamese model on Michael with three seeds, keeping the test labels clean (Table~\ref{tab:noise}). Even with 40\% of the labels shifted, the test score on the unseen disaster does not drop beyond the seed noise, while the validation score falls from 0.78 to 0.48. Two readings fit this. The noise acts like label smoothing between neighbouring classes, which matches the much better calibration at 10\% noise (ECE 0.039 against 0.178). And the main limit on the test score is the shift between disasters, not the quality of the training labels. The validation score on seen disasters is very sensitive to label noise, one more reason not to trust it.
+
+\begin{table}[t]
+\caption{Label-noise curve (siamese, Michael held out, three seeds). Validation tiles carry the same noise as training.}
+\label{tab:noise}
+\centering\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lcccc}
+\toprule
+moved & test F1 & ens.\ diff.\ vs clean [95\% CI] & val.\ F1 & ECE\\
+\midrule
+0\% & 0.359 $\pm$ 0.011 & & 0.779 & 0.178\\
+10\% & 0.356 $\pm$ 0.038 & $-$0.002 [$-$0.014, +0.009] & 0.677 & 0.039\\
+20\% & 0.367 $\pm$ 0.025 & +0.022 [+0.009, +0.036] & 0.599 & 0.068\\
+40\% & 0.351 $\pm$ 0.019 & +0.005 [$-$0.013, +0.026] & 0.478 & 0.137\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Probing the distribution shift}\label{sec:shift}
+\textbf{Are the floods the problem?} The TA asked us to test our explanation of the poor major-damage results on Michael: in training, most major-damage buildings come from the flood-like disasters (Harvey, Florence), whose ``major'' looks like standing water rather than wind damage. We retrained without the three flood disasters, three seeds, with paired intervals per seed. Major-damage F1 rose in 5 of 6 runs (siamese +0.067 on average), but minor-damage F1 fell and macro-F1 did not change beyond the noise (post\_only $-$0.003, siamese +0.009). So the explanation holds in part: flood labels do teach a different look of ``major''. But dropping a third of the training disasters is not a net win, which fits the tier 3 result that more and more varied disasters help.
+
+\textbf{Test-time batch-norm adaptation.} AdaBN \cite{li2016} re-estimates batch-norm statistics on the new disaster's images. It hurt in five of our six model and setting pairs (for example early fusion on Michael, $-$0.041 [$-$0.059, $-$0.026]) and helped only the siamese model on the fires (+0.010 [+0.005, +0.016]). The shift between disasters is not mainly a change of image statistics; it is also a change in what damage looks like and how often each class occurs.
+
+\subsection{Explainability: what the models look at}
+We used Grad-CAM \cite{selvaraju2017} on the last convolutional layer. The building sits in the central square of the crop, so a uniform heat map would put 44.4\% of its mass there. Over 1,000 random test buildings, post\_only puts 48.1\% (Michael) and 47.1\% (fires) of its saliency in that square, slightly more than uniform. The siamese model looks more at the surroundings (38 to 41\% in both branches), so comparing the two dates may rely on debris, burnt vegetation or neighbouring houses as much as on the building, which echoes the neighbourhood shortcut of \cite{melamed2022}. Fig.~\ref{fig:gradcam} shows examples where only one of the two models is right. The limits are real: at 128 pixel input the last feature map is 4 by 4, and Grad-CAM shows what raised the score, not a causal explanation. In some maps the peak sits on the black padding at a tile edge, which matches the lower scores of edge crops.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/gradcam_michael_disagree.png}
+\caption{Grad-CAM on Michael for buildings where only one of post\_only and siamese is right (examples, not a summary).}
+\label{fig:gradcam}
+\end{figure}
+
+\subsection{Calibration and confidence}
+A single model is badly overconfident on Michael (ECE 0.246); the ensemble with TTA brings it to 0.171, still high. On the fires it is well calibrated (0.032), mostly because most fire buildings are easy no-damage or destroyed cases. A responder should not read the Michael model's probabilities at face value. Temperature scaling fitted on a held-out disaster is left for future work.
+
+\subsection{Does the validation disaster predict the test?}\label{sec:valtest}
+Since the whole protocol rests on Matthew, we checked how well it ranks models. Across the Phase 1 configurations (3-seed means), the Spearman rank correlation between the Matthew score and the test score is $-$0.31 on michael (11 configurations) and $-$0.22 on the fires (12), against +0.05 and +0.10 for the old validation tiles. The test means of these configurations span only 0.341 to 0.373 (michael) and 0.343 to 0.400 (fires). So between changes that differ by 0.01 to 0.03, neither validation signal ranks them like the test. These differences are smaller than how much a score moves from one disaster to another. This is also why the keep rule asks for a margin over the seed spread: it rejected almost every candidate instead of chasing noise.
+
+Big changes are a different story. Matthew and the test agreed on the large or same-type changes (tier 3 data for Michael, +0.12 on the test; the wind expert) and disagreed on smaller ones (the ordinal head, tier 3 for the fires, two views, the two uses of the before image, neighbour smoothing on the fires). The clearest case is the fires with tier 3: Matthew, a hurricane, said the fire model got worse, while it improved by +0.067 on the real fire test. Matthew still gives a much more realistic estimate of the level of performance on a new disaster (0.24 to 0.32, against 0.65 to 0.69 on the tiles, with the test at 0.28 to 0.36 in the same runs). The lesson we take is that a held-out disaster of the same type as the test is the minimum, for example a held-out wildfire for the fire model, which the tier 3 data (Pinery, Portugal) now makes possible.
+
+\subsection{Human evaluation}
+We planned a small study in which group members would label a sample of buildings blind and compare their agreement with the model and with xBD. We built the labelling page but dropped the study for lack of time, so we make no claim about how people perform on the minor/no-damage border.
+
+\section{Efficiency, Scalability and Resource Constraints}
+All of this project ran on student hardware: two laptops (RTX 3050 Ti 4\,GB and RTX 3060 6\,GB) and one desktop (RTX 4060 Ti 8\,GB). That shaped many choices, starting with ResNet-18 and 64 pixel crops. On the desktop, a 12-epoch run on the 19-disaster data (about 126,000 training crops at 96 pixels) takes about 47 seconds per epoch, roughly 12 minutes per run including evaluation, which is what made three seeds per configuration affordable.
+
+\subsection{Architectures and their cost}
+We measured all architectures in one process on the RTX 3060 laptop, on mains power, with board power sampled every 0.25\,s by \texttt{nvidia-smi} (Table~\ref{tab:eff}). Energy is mean board power times time, including idle draw, so it is an upper bound. Test macro-F1 here is from single seed-0 runs under the earlier protocol, so differences of 0.01 to 0.02 are within the noise.
+
+\begin{table*}[t]
+\caption{Cost of each architecture on an RTX 3060 laptop GPU (128 pixel input; training at batch 64 with mixed precision; inference in fp32, with latency measured one building at a time). Test macro-F1 on Michael, seed 0, earlier protocol.}
+\label{tab:eff}
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccccc}
+\toprule
+model & test F1 & params (M) & GFLOPs & train s/epoch & GPU ms/bldg & CPU ms/bldg & peak train MB & J / 1000 bldg\\
+\midrule
+post\_only R18 & 0.380 & 11.2 & 1.18 & 60.6 & 3.6 & 7.9 & 436 & 30\\
+early R18 & 0.362 & 11.2 & 1.26 & 62.5 & 3.7 & 8.5 & 459 & 37\\
+siamese R18 & 0.358 & 11.6 & 2.37 & 85.9 & 3.8 & 15.2 & 695 & 48\\
+siamese R34 & 0.372 & 21.7 & 4.79 & 128.1 & 6.5 & 27.7 & 1,040 & 72\\
+siamese R50 & 0.392 & 25.1 & 5.34 & 185.1 & 9.0 & 32.7 & 2,140 & 115\\
+siamese MobileNetV3 & 0.374 & 3.7 & 0.29 & 106.5 & 9.1 & 14.1 & 997 & 44\\
+siamese EfficientNet-B0 & 0.351 & 5.0 & 0.51 & 143.1 & 12.3 & 20.6 & 1,913 & 64\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The siamese model costs twice the compute of post\_only because it runs the encoder twice. ResNet-50 looked like the best accuracy for its cost in this single-seed table (+0.034 [+0.020, +0.049] over ResNet-18), at 2.2 times the training time, 3 times the training memory and 2.4 times the energy per building. But under the Matthew protocol with three seeds it was not kept in either setting (it was even 0.028 worse on Matthew for the fires), so its single-seed advantage did not hold up. MobileNetV3 \cite{howard2019} and EfficientNet-B0 \cite{tan2019} need far fewer FLOPs but are slower in practice on this GPU, probably because depthwise convolutions use the hardware poorly at these small input sizes. FLOPs are not a good proxy for latency here. The frozen SatMAE test also shows the other side of the budget: a 300\,M parameter ViT-L only fit our GPU frozen, in half precision, as a feature extractor.
+
+\subsection{Marginal gains from more data}
+\emph{More buildings from the same disasters.} Training the siamese model on 10, 25, 50 and 100\% of the training tiles gives Michael test scores of 0.344, 0.338, 0.362 and 0.358 (seed 0). The validation score on seen disasters keeps rising (0.744 to 0.803), but the unseen-disaster score saturates at about half the data: full minus 10\% is only +0.014 [$-$0.002, +0.030]. \emph{More disasters.} Adding the nine tier 3 disasters raised the Michael test score by +0.121 [+0.103, +0.138] at the same model size, and the full-data model reached 0.470. So the useful kind of data is new disasters, not more buildings from the same ones. For a team that wants a better model, labelling a few hundred buildings from a new type of event is likely worth more than a bigger backbone.
+
+\subsection{What we would deploy}
+For a responder on a laptop, the post\_only or early fusion ResNet-18 is the practical choice: under half a gigabyte of GPU memory to train, 3.6\,ms per building on a laptop GPU and 7.9\,ms on a CPU, and about 6 seconds and 300\,J for a 10,000-building disaster. Our official configuration multiplies the inference cost by 12 (three models times four flips), which by Table~\ref{tab:eff} is still only about a minute of laptop GPU time for 10,000 buildings (scaled from the measured test pass, not measured separately). Nothing in our pipeline needs more than 8\,GB of GPU memory.
+
+\section{Multimodal Modeling and Data Fusion}\label{sec:multi}
+Images are not the only thing a responder knows on day one. They usually know where the storm passed or where the fire burned, and they have elevation maps and population grids. We tested whether such information helps on an unseen disaster, under one strict rule written before we collected anything: a context layer may only describe information that existed before the event or right after it, never anything derived from the damage itself.
+
+\subsection{Modalities we considered}
+\begin{itemize}
+\item \textbf{The pre-disaster image} is already a second, temporal modality, fused early (6 channels) or late (siamese). It helps clearly on the fires and little on Michael.
+\item \textbf{Population density}: the GHSL grid GHS-POP R2015A (250\,m cells) \cite{ghsl2015,pesaresi2024}, published before nine of our ten events. Four features per building (log population of its cell, of the 3 by 3 and 5 by 5 windows, and a missing flag), standardised with training statistics only.
+\item \textbf{Terrain and hazard footprint}: elevation, relative elevation and slope from SRTM \cite{farr2007}; for hurricanes the signed distance to the swath of maximum winds from the IBTrACS best track \cite{knapp2010}; for wildfires the signed distance to the NIFC fire perimeter \cite{nifc}. One format for every hazard, so one model can learn from hurricanes and fires together; disasters without a footprint layer get a ``not applicable'' flag.
+\item \textbf{OpenStreetMap buildings} were dropped: before the events OSM held under 3\% of the buildings xBD labels for six of the ten disasters, and mapping jumped right after each event, which would leak post-event knowledge.
+\end{itemize}
+The hazard layers come with two caveats. The best track and final fire perimeters are cleaned up after the event, so our gains are an upper bound. And a final fire perimeter is drawn around what burned, which makes ``inside the perimeter'' close to a proxy for ``destroyed''. Fire results are therefore given with and without the perimeters.
+
+\subsection{Fusion design}
+We used late fusion, the simplest design that survives a missing modality. The context features go through a small MLP (32 and 32 units), are concatenated with the siamese image embedding, and a new head (256 units, ReLU, dropout 0.3) predicts the four classes. During training the whole context vector is zeroed and a ``missing'' flag set for 30\% of the samples (modality dropout), so the model also learns to work without it.
+
+\subsection{Results and the contribution of each modality}
+Under the earlier protocol (Table~\ref{tab:fusion}), population did not help: on its own it barely beats the majority class (0.22 to 0.25 on Michael), and fused with the images it changed nothing on Michael and hurt on the fires. Terrain and hazard context was the first extra modality that clearly helped, +0.029 [+0.017, +0.039] on Michael and +0.009 [+0.003, +0.015] on the fires. Hazard-type one-hot features did not help on top of that, because ``hurricane'' in training covers Florence and Harvey too, which behave like floods.
+
+\begin{table}[t]
+\caption{Late fusion of context with the siamese image model (earlier protocol, mean $\pm$ sd over three seeds; ensemble difference with paired tile-bootstrap 95\% CI). Fire rows with hazard use the fire perimeters, a near label proxy.}
+\label{tab:fusion}
+\centering\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{llcc}
+\toprule
+ & model & test F1 & diff.\ vs images only\\
+\midrule
+\multirow{4}{*}{\rotatebox{90}{michael}} & images only & 0.359 $\pm$ 0.011 & \\
+ & + population & 0.370 $\pm$ 0.009 & +0.009 [$-$0.002, +0.019]\\
+ & + terrain, hazard & 0.393 $\pm$ 0.021 & +0.029 [+0.017, +0.039]\\
+ & + terrain, hazard, type & 0.382 $\pm$ 0.021 & +0.035 [+0.023, +0.048]\\
+\midrule
+\multirow{4}{*}{\rotatebox{90}{fires}} & images only & 0.407 $\pm$ 0.006 & \\
+ & + population & 0.384 $\pm$ 0.020 & $-$0.020 [$-$0.024, $-$0.015]\\
+ & + terrain, hazard & 0.417 $\pm$ 0.006 & +0.009 [+0.003, +0.015]\\
+ & + terrain, hazard, type & 0.396 $\pm$ 0.006 & $-$0.009 [$-$0.015, $-$0.003]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Switching feature groups off at test time shows what the fused model uses. On Michael, removing all context costs 0.011 macro-F1 and changes 9\% of the predictions, almost all of it the hazard distance. On the fires, terrain and hazard matter about equally, which fits their correlations with damage (Spearman $-$0.71 for the perimeter distance and +0.45 for elevation at Santa Rosa). The population model works as a control for the extra head and modality dropout; against it, the hazard model is still +0.020 [+0.008, +0.031] better on Michael and +0.029 [+0.022, +0.035] on the fires.
+
+\textbf{Under the strict protocol.} The hazard branch was then tested as candidate C1 with Matthew as the validation disaster. It was not kept in either setting: on Matthew it changed the michael score by $-$0.001 and the fires score by $-$0.013 with perimeters and $-$0.016 without. The gain of Table~\ref{tab:fusion} came from models chosen on training tiles, and it did not survive a validation that the test could not influence. We report both, because together they are the honest answer: hazard context carries real signal, but its benefit on a new disaster is small and not reliable enough to pass our rule.
+
+\subsection{Feasibility and limits}
+Fusion is cheap here (a few hundred thousand extra parameters on an 11.6\,M model) and robust to missing layers by construction. Its limits are practical: hazard layers exist for some disaster types only, their day-one versions are less precise than the ones we used, and for wildfires the most informative layer is almost the label. Population, the only layer available everywhere, carries little signal about damage. The most promising modality we did not try is SAR, which sees through clouds and smoke \cite{bright2025}.
+
+\section{Ethical Considerations and Societal Impact}\label{sec:ethics}
+\textbf{Data, privacy and licence.} xBD consists of satellite images of people's homes right after a disaster. At about 0.8\,m per pixel no person is identifiable, but a damage map is still sensitive: it shows which households lost their homes, which could be used for looting, predatory offers to buy land, or insurance decisions the owners never agreed to. The dataset is released under CC BY-NC-SA 4.0. We never redistributed it: images, crops and model checkpoints stay off our repository, which holds only code, logs and summary numbers. Any deployment should treat building-level outputs as restricted data and share aggregated maps where possible.
+
+\textbf{Bias in the data and the model.} Six of our ten disasters are in the United States, and xBD's building styles and image quality follow that. A model trained on it can be expected to do worse on informal settlements or construction styles it has rarely seen, which are often the places with the fewest resources to recover. Our own results show strong shifts even between two American events. Class imbalance adds a second bias: our models are weakest on minor and major damage (F1 0.18 to 0.34 on Michael, near zero on the fires), so households with partial damage are the most likely to be missed, even though quick repairs make the biggest difference for them.
+
+\textbf{Risks of misuse and over-reliance.} The errors are not symmetric. Missing a destroyed building can delay help to the people who need it most; a false alarm wastes a team's time. The Michael model is overconfident (ECE 0.17). The adversarial results show that an invisible change to the input can hide all damage, so anyone who can tamper with the imagery could tamper with the map. And the fire experiments show how easily a model can look good for the wrong reason: the fire perimeter feature is almost the label.
+
+\textbf{Fairness, transparency and accountability.} We tried to make every claim checkable. Every decision rule is in the repository with the date and time it was written; every model is trained with three seeds; every test difference comes with an interval; and the changes that did not pass are reported next to the ones that did. We report per-class scores and support counts, because an average can hide the classes that matter most. The output of a system like this should be a recommendation reviewed by a person, who stays accountable for the decision.
+
+\textbf{Mitigations.} (1) Evaluate on held-out disasters of the same type as the target before any use; (2) report the 3-class view and per-class recall so users know partial damage is the weak point; (3) use the model to rank areas for human review rather than to make final calls; (4) calibrate probabilities on a held-out disaster; (5) never feed features derived from the damage itself, such as final fire perimeters, into a model meant to measure damage; (6) add labelled data from under-represented regions and building types, which our results suggest is the most effective improvement anyway.
+
+\section{Conclusion and Future Work}
+We set out to classify building damage on disasters a model has never seen, and we spent most of our effort making sure the numbers mean what they say. On the usual random split our ResNet-18 models score about 0.75 macro-F1; on an unseen hurricane or pair of wildfires they score about half of that. With hurricane Matthew as the only validation signal, rules written down before the runs, three seeds and paired intervals, our final models reach 0.405 macro-F1 on Michael and 0.410 on the fires, significantly above our base, and 0.522 and 0.551 when minor and major damage are merged.
+
+Three lessons stand out. First, data beats model changes: nine model changes moved the validation score by at most 0.013, a satellite-pretrained frozen backbone did not beat ImageNet, and neighbour smoothing did not help, while nine more disasters raised the Michael test score by 0.12 and multiplied minor-damage F1 almost by five. Second, the hard part is where ``slightly damaged'' begins: almost all errors involve minor or major damage, mostly confused with no damage, on buildings a few dozen pixels wide. Third, validation has to match the test: a held-out hurricane judged big changes on the hurricane test correctly, but it misjudged the wildfire model and could not rank small changes. The margin in our keep rule is what kept us from chasing noise.
+
+\textbf{Limitations.}
+\begin{itemize}
+\item One validation disaster, a hurricane, for both settings; the fire decisions rest on a poor stand-in.
+\item Each disaster is capped at 10,000 buildings, which changes how much each disaster weighs in training.
+\item The fires test set has only 147 minor and 95 major buildings, so per-class numbers there are noisy.
+\item The robustness, adversarial, label-noise and Grad-CAM studies used the earlier-protocol models, not the official final ones.
+\item The hazard layers are post-event versions (an upper bound), and the fire perimeters are close to a label proxy.
+\item SatMAE was only tested frozen, because the ViT-L does not fit our 8\,GB GPU for fine-tuning; a fine-tuned satellite backbone may still help.
+\item The human evaluation was dropped for time, and GPU kernels are not deterministic, so a rerun of the same seed differs slightly.
+\end{itemize}
+
+\textbf{Future work.} In order of what we expect to help most: (1) a held-out disaster of each type for validation (a wildfire such as Pinery or Portugal for the fire model), which tier 3 now allows; (2) the full-data recipe as the deployed Michael model, under its own pre-written rule; (3) a learned neighbour model, a small graph layer on frozen image features in the spirit of \cite{ismail2022,hasan2026}, evaluated on isolated buildings as well \cite{melamed2022}; (4) calibration fitted on a held-out disaster and per-class decision offsets for the minor class; (5) fine-tuning the last blocks of a satellite-pretrained backbone, and SAR, validated on Matthew like every other change.
+
+\section*{Use of Generative AI}
+The course allows AI tools as long as we engage with the material and learn from it. Our main tool was Claude (Anthropic), used in two ways: as a chat assistant to brainstorm, discuss ideas and their pitfalls before trying them, and as a coding agent on our own machines to implement and run the technical work (code, job scripts, evaluation, result tables). Table~\ref{tab:ai} lists the uses by project stage and Table~\ref{tab:ailog} is our interaction log.
+
+\begin{table*}[t]
+\caption{Use of Generative AI by project stage.}
+\label{tab:ai}
+\centering\small
+\begin{tabularx}{\textwidth}{L{2.4cm} L{3.4cm} Y Y}
+\toprule
+Project Stage & AI Tool & How AI Was Used & How the Output Was Checked/Revised\\
+\midrule
+Brainstorming and planning & Claude chat (Karim Zarzour) & Discussed our ideas and their risks before each experiment, suggested how to test them, and proposed the Matthew validation protocol, the keep rule and the fixed-epoch rule in answer to the TA's feedback. & We chose which ideas to try and in what order; each one became a rule written with a date and Beirut time before its runs, and was kept or dropped by that rule.\\
+Code & Claude coding agent (Karim Zarzour's training PC; Karim Hajj Ali's laptop) & Implemented the training, evaluation, bootstrap, TTA, decision and queue code, the SatMAE feature and head scripts, and the tests. & pytest suite (98 passed, 1 skipped on the training PC); run logs read after each run; group code review before submission.\\
+Running experiments & Claude coding agent on the training PC and the RTX 3060 laptop & Launched the job queues and the evaluation scripts. & Each result was read and questioned before the next step; every number can be recomputed from the saved files of each run, and the official numbers were recomputed from the saved predictions and match exactly.\\
+Analysis and writing & Claude coding agent (Karim Zarzour; Karim Hajj Ali) & Drafted the results tables, technical notes and drafts of this report from the repository's result files. & Numbers traced back to files; text revised by the group.\\
+Literature review & Claude & Helped find and summarise related papers. & Each reference opened and checked by a group member.\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table*}[t]
+\caption{AI interaction log.}
+\label{tab:ailog}
+\centering\small
+\begin{tabular}{L{3.0cm} L{2.4cm} L{6.4cm} L{4.6cm}}
+\toprule
+Tool & Group member & Purpose & Link or file\\
+\midrule
+Claude (chat and coding agent) & Karim Zarzour & brainstorming, protocol, code, analysis and report drafts; most of the experiments, run on his training PC (RTX 4060 Ti) & \url{https://claude.ai/share/c6c51bea-617a-4252-ba15-e9a9b1a0d36e}; \texttt{docs/AI\_WORK\_LOG\_}\allowbreak\texttt{13Dec\_PC.md}\\
+Claude (coding agent) & Karim Hajj Ali & on 5 and 6 December, ran the 18 Matthew validation runs, the no-floods seeds and the refit of the chosen models on his RTX 3060 laptop; added the refit and result-copy options to the run queue; fixed a bug in how refit epochs were chosen. On 12 and 13 December his account was also used by Karim Zarzour for the final runs and this report & \url{https://claude.ai/code/cshk_018DjaR9BxGM2yyd36VHiz9jR4MwXwTdPHZPmJ8VvHM1KR}\\
+None & Ibrahim Siblini & did not use generative AI & n/a\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Ideas that came from us.} Several of the directions that mattered most came from our own side of these discussions. From Karim Zarzour: using the full xBD release with the tier 3 disasters (the largest gain of the project); questioning whether Matthew should go back into training for the final models (the refit step); a generalist plus disaster-type experts, which became the wind expert, and refitting it with Matthew in training; the 3-class view with minor and major merged; looking at each building at two zoom levels, with and without the before image, and mixing after-only with before+after models; using the neighbouring buildings' evidence; answering the TA's SatMAE suggestion as a transfer-learning test with a newly trained head; and dropping the human evaluation to protect the schedule. Ibrahim Siblini, who did not use AI, tested the model on Colab after each major change and made the animated video about the project (the bonus submission). The whole group met regularly to brainstorm and decide the next steps.
+
+\textbf{How we worked with the assistant.} The work was driven by experiments. Ideas came out of brainstorming, within the group and with the assistant; each one was turned into a single change small enough to test, run with three seeds, and kept or dropped by the rule on Matthew, whatever we had hoped. The assistant did most of the implementation, which let us test far more ideas in the time than we could have coded by hand, while the choice of what to try next and the reading of each result stayed with us. Several turns of the project came from questioning a result instead of accepting it: asking why two zoom levels did not help when more detail was expected to, asking whether the final models should include Matthew, turning the TA's SatMAE comment into the frozen-backbone test of Section~\ref{sec:satmae}, and asking for the work done on a second machine to be checked for leakage before we used it. We read the assistant's explanation of each change after it was implemented, and we went through the code, the decisions and this report before submitting. One slip is recorded in our AI work log: after the fires neighbour decision had been written down, the scoring script was once run with an extra option that also scored the official fires models with smoothing. That number is not a result and is not used anywhere in this report.
+
+\begin{thebibliography}{00}
+\bibitem{gupta2019} R. Gupta et al., ``xBD: A dataset for assessing building damage from satellite imagery,'' arXiv:1911.09296, 2019.
+\bibitem{benson2020} V. Benson and A. Ecker, ``Assessing out-of-domain generalization for robust building damage detection,'' NeurIPS 2020 Workshop on AI for Humanitarian Assistance and Disaster Response, arXiv:2011.10328, 2020.
+\bibitem{valentijn2020} T. Valentijn, J. Margutti, M. van den Homberg and J. Laaksonen, ``Multi-hazard and spatial transferability of a CNN for automated building damage assessment,'' \emph{Remote Sensing}, vol. 12, no. 17, art. 2839, 2020.
+\bibitem{weber2020} E. Weber and H. Kan\'e, ``Building disaster damage assessment in satellite imagery with multi-temporal fusion,'' ICLR 2020 Workshop on AI for Earth Sciences, arXiv:2004.05525, 2020.
+\bibitem{shen2021} Y. Shen, S. Zhu, T. Yang, C. Chen, D. Pan, J. Chen, L. Xiao and Q. Du, ``BDANet: Multiscale convolutional neural network with cross-directional attention for building damage assessment from satellite images,'' arXiv:2105.07364, 2021.
+\bibitem{zheng2021} Z. Zheng, Y. Zhong, J. Wang, A. Ma and L. Zhang, ``Building damage assessment for rapid disaster response with a deep object-based semantic change detection framework: From natural disasters to man-made disasters,'' \emph{Remote Sensing of Environment}, vol. 265, art. 112636, 2021.
+\bibitem{xu2019} J. Z. Xu, W. Lu, Z. Li, P. Khaitan and V. Zaytseva, ``Building damage detection in satellite imagery using convolutional neural networks,'' arXiv:1910.06444, 2019.
+\bibitem{chen2022} H. Chen, E. Nemni, S. Vallecorsa, X. Li, C. Wu and L. Bromley, ``Dual-tasks siamese transformer framework for building damage assessment,'' arXiv:2201.10953, 2022.
+\bibitem{gerard2024} S. Gerard, P. Borne-Pons and J. Sullivan, ``A simple, strong baseline for building damage detection on the xBD dataset,'' arXiv:2401.17271, 2024.
+\bibitem{nex2019} F. Nex, D. Duarte, F. G. Tonolo and N. Kerle, ``Structural building damage detection with deep learning: Assessment of a state-of-the-art CNN in operational conditions,'' \emph{Remote Sensing}, vol. 11, no. 23, art. 2765, 2019.
+\bibitem{ismail2022} A. Ismail and M. Awad, ``Towards cross-disaster building damage assessment with graph convolutional networks,'' arXiv:2201.10395, 2022.
+\bibitem{hasan2026} F. Hasan and C. M. Yeum, ``Keep your friends close, and the right neighbours closer: Disaster-conditioned kernel-regularized graph attention for building damage classification,'' arXiv:2608.20548, 2026.
+\bibitem{melamed2022} D. Melamed, C. Johnson, C. Zhao, R. Blue, P. Morrone, A. Hoogs and B. Clipp, ``xFBD: Focused building damage dataset and analysis,'' arXiv:2212.13876, 2022.
+\bibitem{bright2025} H. Chen et al., ``BRIGHT: A globally distributed multimodal building damage assessment dataset with very-high-resolution for all-weather disaster response,'' \emph{Earth System Science Data}, vol. 17, pp. 6217--6253, 2025.
+\bibitem{russo2026} L. Russo, D. Tapete, S. L. Ullo and P. Gamba, ``A deep learning framework for rapid building damage detection through multimodal data fusion: Application to the 2025 Myanmar earthquake,'' \emph{ISPRS Annals}, vol. XI-3-2026, pp. 927--934, 2026.
+\bibitem{cong2022} Y. Cong, S. Khanna, C. Meng, P. Liu, E. Rozi, Y. He, M. Burke, D. Lobell and S. Ermon, ``SatMAE: Pre-training transformers for temporal and multi-spectral satellite imagery,'' in \emph{Proc. NeurIPS}, 2022.
+\bibitem{he2016} K. He, X. Zhang, S. Ren and J. Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. CVPR}, 2016.
+\bibitem{deng2009} J. Deng, W. Dong, R. Socher, L.-J. Li, K. Li and L. Fei-Fei, ``ImageNet: A large-scale hierarchical image database,'' in \emph{Proc. CVPR}, 2009.
+\bibitem{frank2001} E. Frank and M. Hall, ``A simple approach to ordinal classification,'' in \emph{Proc. ECML}, 2001.
+\bibitem{cao2020} W. Cao, V. Mirjalili and S. Raschka, ``Rank consistent ordinal regression for neural networks with application to age estimation,'' \emph{Pattern Recognition Letters}, vol. 140, 2020.
+\bibitem{loshchilov2019} I. Loshchilov and F. Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. ICLR}, 2019.
+\bibitem{loshchilov2017} I. Loshchilov and F. Hutter, ``SGDR: Stochastic gradient descent with warm restarts,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{izmailov2018} P. Izmailov, D. Podoprikhin, T. Garipov, D. Vetrov and A. G. Wilson, ``Averaging weights leads to wider optima and better generalization,'' in \emph{Proc. UAI}, 2018.
+\bibitem{guo2017} C. Guo, G. Pleiss, Y. Sun and K. Q. Weinberger, ``On calibration of modern neural networks,'' in \emph{Proc. ICML}, 2017.
+\bibitem{efron1993} B. Efron and R. J. Tibshirani, \emph{An Introduction to the Bootstrap}. Chapman \& Hall, 1993.
+\bibitem{lin2017} T.-Y. Lin, P. Goyal, R. Girshick, K. He and P. Doll\'ar, ``Focal loss for dense object detection,'' in \emph{Proc. ICCV}, 2017.
+\bibitem{zuiderveld1994} K. Zuiderveld, ``Contrast limited adaptive histogram equalization,'' in \emph{Graphics Gems IV}, Academic Press, 1994.
+\bibitem{hendrycks2019} D. Hendrycks and T. Dietterich, ``Benchmarking neural network robustness to common corruptions and perturbations,'' in \emph{Proc. ICLR}, 2019.
+\bibitem{goodfellow2015} I. J. Goodfellow, J. Shlens and C. Szegedy, ``Explaining and harnessing adversarial examples,'' in \emph{Proc. ICLR}, 2015.
+\bibitem{madry2018} A. Madry, A. Makelov, L. Schmidt, D. Tsipras and A. Vladu, ``Towards deep learning models resistant to adversarial attacks,'' in \emph{Proc. ICLR}, 2018.
+\bibitem{li2016} Y. Li, N. Wang, J. Shi, J. Liu and X. Hou, ``Revisiting batch normalization for practical domain adaptation,'' arXiv:1603.04779, 2016.
+\bibitem{selvaraju2017} R. R. Selvaraju, M. Cogswell, A. Das, R. Vedantam, D. Parikh and D. Batra, ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \emph{Proc. ICCV}, 2017.
+\bibitem{howard2019} A. Howard et al., ``Searching for MobileNetV3,'' in \emph{Proc. ICCV}, 2019.
+\bibitem{tan2019} M. Tan and Q. V. Le, ``EfficientNet: Rethinking model scaling for convolutional neural networks,'' in \emph{Proc. ICML}, 2019.
+\bibitem{ghsl2015} European Commission, Joint Research Centre, ``GHS-POP R2015A: GHS population grid, derived from GPW4, multitemporal (1975, 1990, 2000, 2015),'' dataset, 2015.
+\bibitem{pesaresi2024} M. Pesaresi et al., ``Advances on the Global Human Settlement Layer by joint assessment of Earth Observation and population survey data,'' \emph{International Journal of Digital Earth}, vol. 17, no. 1, art. 2390454, 2024.
+\bibitem{farr2007} T. G. Farr et al., ``The Shuttle Radar Topography Mission,'' \emph{Reviews of Geophysics}, vol. 45, no. 2, 2007.
+\bibitem{knapp2010} K. R. Knapp, M. C. Kruk, D. H. Levinson, H. J. Diamond and C. J. Neumann, ``The International Best Track Archive for Climate Stewardship (IBTrACS),'' \emph{Bulletin of the American Meteorological Society}, vol. 91, no. 3, 2010.
+\bibitem{nifc} National Interagency Fire Center, ``InterAgency Fire Perimeter History, all years,'' ArcGIS feature service, accessed November 2026.
+\end{thebibliography}

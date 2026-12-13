@@ -35,12 +35,18 @@ def save_json(obj, path: str | Path) -> None:
 OPTIONAL_KEYS = ("M", "n_other", "other_frac", "target_frac")  # written by crops.py --mask
 
 
-def load_shards(shard_dir: str | Path, disasters: list[str] | None = None) -> dict[str, np.ndarray]:
+def load_shards(shard_dir: str | Path, disasters: list[str] | None = None,
+                mmap_dir: str | Path | None = None) -> dict[str, np.ndarray]:
     """Concatenate .npz crop shards. Adds a ``disaster`` array. Returns dict of numpy arrays.
 
     The arrays are allocated once and filled shard by shard, so peak memory is the final size plus
-    one shard (np.concatenate would hold everything twice, which matters for 128 px crops).
+    one shard (np.concatenate would hold everything twice, which matters for large crops).
     The footprint keys (M, n_other, ...) are loaded when every shard has them.
+
+    mmap_dir: write the images (X) and masks (M) once to uncompressed .npy files in this folder and
+    return them memory-mapped, read-only. The OS then keeps in RAM only what it has room for, so
+    machines with less RAM than the crops still train (a little slower). The cache is rebuilt
+    automatically when the shards change.
     """
     shard_dir = Path(shard_dir)
     files = sorted(shard_dir.glob("*.npz"))
@@ -61,9 +67,26 @@ def load_shards(shard_dir: str | Path, disasters: list[str] | None = None) -> di
     opt = [k for k in OPTIONAL_KEYS if k in keys and k in shapes]
     n = int(sum(sizes))
     x_shape, x_dtype = shapes.get("X", ((2, 0, 0, 3), np.uint8))
-    out = {"X": np.empty((n,) + tuple(x_shape), dtype=x_dtype)}
+    big = {"X": ((n,) + tuple(x_shape), x_dtype)}
     for k in opt:
-        out[k] = np.empty((n,) + tuple(shapes[k][0]), dtype=shapes[k][1])
+        big[k] = ((n,) + tuple(shapes[k][0]), shapes[k][1])
+
+    cache = None
+    if mmap_dir is not None:
+        import hashlib
+
+        sig = "|".join(f"{f.name}:{f.stat().st_size}:{int(f.stat().st_mtime)}" for f in files)
+        cache = Path(mmap_dir) / f"{shard_dir.name}_{hashlib.sha1(sig.encode()).hexdigest()[:10]}"
+        if (cache / "done.txt").exists():
+            out = {k: np.load(cache / f"{k}.npy", mmap_mode="r") for k in big}
+            with np.load(cache / "small.npz") as z:
+                out.update({k: z[k] for k in z.files})
+            return out
+        cache.mkdir(parents=True, exist_ok=True)
+        out = {k: np.lib.format.open_memmap(cache / f"{k}.npy", mode="w+", dtype=dt, shape=sh)
+               for k, (sh, dt) in big.items()}
+    else:
+        out = {k: np.empty(sh, dtype=dt) for k, (sh, dt) in big.items()}
     small: dict[str, list] = {k: [] for k in ("y", "tile_id", "uid", "area", "disaster")}
     pos = 0
     for f, m in zip(files, sizes):
@@ -78,7 +101,15 @@ def load_shards(shard_dir: str | Path, disasters: list[str] | None = None) -> di
                 small[k].append(z[k])
             small["disaster"].append(np.full(m, f.stem))  # no dtype=str: that truncates to 1 char
         pos += m
-    out.update({k: np.concatenate(v) for k, v in small.items()})
+    small_arrays = {k: np.concatenate(v) for k, v in small.items()}
+    if cache is not None:
+        for k in big:
+            out[k].flush()
+        del out
+        np.savez(cache / "small.npz", **small_arrays)
+        (cache / "done.txt").write_text(f"{n} buildings from {shard_dir}\n")
+        out = {k: np.load(cache / f"{k}.npy", mmap_mode="r") for k in big}
+    out.update(small_arrays)
     return out
 
 

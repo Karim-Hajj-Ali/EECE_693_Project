@@ -63,7 +63,51 @@ def summarize(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
             for i in range(K)
         },
         "confusion_matrix": cm.tolist(),
+        "three_class": three_class_view(cm) if len(y_true) else None,
     }
+
+
+THREE_CLASSES = ("no-damage", "damaged", "destroyed")
+
+
+def three_class(cm) -> dict:
+    """The 4-class confusion matrix (rows = true) collapsed to no damage / damaged (minor + major) /
+    destroyed. Reported next to the 4-class score where minor and major have very few test buildings
+    (the fires: about 160 minor and 115 major), so one or two buildings don't swing the whole score.
+    Same rule as ``summarize``: classes with no test buildings are left out of the average."""
+    cm = np.asarray(cm)
+    groups = [[0], [1, 2], [3]]
+    c3 = np.array([[cm[np.ix_(a, b)].sum() for b in groups] for a in groups])
+    _, _, f1 = per_class_prf(c3)
+    present = c3.sum(1) > 0
+    return {"macro_f1": float(f1[present].mean()) if present.any() else float("nan"),
+            "f1": {c: float(f1[i]) for i, c in enumerate(THREE_CLASSES)},
+            "support": {c: int(c3[i].sum()) for i, c in enumerate(THREE_CLASSES)},
+            "accuracy": float(np.trace(c3) / c3.sum()) if c3.sum() else float("nan")}
+
+
+def three_class_view(cm) -> dict:
+    """``three_class`` in the per_class layout of ``summarize`` (stored in results.json as "three_class")."""
+    t = three_class(cm)
+    c3 = np.array(cm)
+    groups = [[0], [1, 2], [3]]
+    c3 = np.array([[c3[np.ix_(a, b)].sum() for b in groups] for a in groups])
+    return {"macro_f1": t["macro_f1"],
+            "per_class": {c: {"f1": t["f1"][c], "support": t["support"][c]} for c in THREE_CLASSES},
+            "confusion_matrix": c3.tolist()}
+
+
+def ece(probs: np.ndarray, y_true: np.ndarray, bins: int = 15) -> float:
+    """Expected calibration error of the top-class confidence (equal-width bins)."""
+    probs, y_true = np.asarray(probs), np.asarray(y_true)
+    conf, pred = probs.max(1), probs.argmax(1)
+    edges = np.linspace(0, 1, bins + 1)
+    e = 0.0
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        sel = (conf > lo) & (conf <= hi)
+        if sel.any():
+            e += sel.mean() * abs((pred[sel] == y_true[sel]).mean() - conf[sel].mean())
+    return float(e)
 
 
 def per_group(y_true, y_pred, groups) -> dict:

@@ -1,0 +1,11 @@
+name;model;setting;seed;shards;epochs;extra
+loeo_early_guatemala-volcano_s0;early;test:guatemala-volcano;0;crops64;12;--swa-last 4
+loeo_early_hurricane-florence_s0;early;test:hurricane-florence;0;crops64;12;--swa-last 4
+loeo_early_hurricane-harvey_s0;early;test:hurricane-harvey;0;crops64;12;--swa-last 4
+loeo_early_hurricane-matthew_s0;early;test:hurricane-matthew;0;crops64;12;--swa-last 4
+loeo_early_hurricane-michael_s0;early;test:hurricane-michael;0;crops64;12;--swa-last 4
+loeo_early_mexico-earthquake_s0;early;test:mexico-earthquake;0;crops64;12;--swa-last 4
+loeo_early_midwest-flooding_s0;early;test:midwest-flooding;0;crops64;12;--swa-last 4
+loeo_early_palu-tsunami_s0;early;test:palu-tsunami;0;crops64;12;--swa-last 4
+loeo_early_santa-rosa-wildfire_s0;early;test:santa-rosa-wildfire;0;crops64;12;--swa-last 4
+loeo_early_socal-fire_s0;early;test:socal-fire;0;crops64;12;--swa-last 4

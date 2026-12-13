@@ -1,0 +1,217 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.1}
+
+% Colon instead of the class's em dash after "Abstract" and "Index Terms" (stock IEEEtran.cls kept unchanged)
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\abstract}{---}{:\ }{}{\PackageWarning{report}{abstract dash not patched}}
+\patchcmd{\IEEEkeywords}{---}{:\ }{}{\PackageWarning{report}{keywords dash not patched}}
+\makeatother
+\begin{document}
+
+\title{Grading Building Damage on a Disaster the Model Has Never Seen:\\ An Honest Protocol for Generalization on xBD}
+
+\author{\IEEEauthorblockN{Karim Zarzour}
+\IEEEauthorblockA{\textit{Dept. of Electrical \& Computer Eng.}\\
+\textit{American University of Beirut}\\
+Beirut, Lebanon}
+\and
+\IEEEauthorblockN{Karim Hajj Ali}
+\IEEEauthorblockA{\textit{Dept. of Electrical \& Computer Eng.}\\
+\textit{American University of Beirut}\\
+Beirut, Lebanon}
+\and
+\IEEEauthorblockN{Ibrahim Siblini}
+\IEEEauthorblockA{\textit{Dept. of Electrical \& Computer Eng.}\\
+\textit{American University of Beirut}\\
+Beirut, Lebanon}
+}
+
+\maketitle
+
+\begin{abstract}
+After a hurricane or a wildfire, responders need to know quickly which buildings were hit and how badly. Satellite images arrive within days, but labelling every building by hand is slow, so a model has to do it on a disaster it has never seen before. We study this setting on the xBD dataset: each building gets a pre and a post disaster crop and one of four labels (no damage, minor, major, destroyed), and we always test on whole disasters left out of training, either hurricane Michael or two California wildfires. The same network that reaches 0.75 macro-F1 on the usual random split scores only 0.36 to 0.41 on an unseen disaster, so this gap is the real problem and we measure everything on it. To avoid fooling ourselves, a separate hurricane (Matthew) was the only validation signal, every decision rule was written down with a timestamp before its runs, every configuration was trained with three seeds, and test differences come with paired tile-bootstrap 95\% confidence intervals. Out of nine model changes, only an ordinal head passed our rule, and none raised the validation score by more than 0.013. Our final models, 3-seed ensembles of ResNet-18 with flip test-time augmentation, reach 0.405 macro-F1 on Michael and 0.410 on the fires, with intervals above our base model in both cases. Adding nine more xBD disasters raised the Michael score to 0.470 and almost multiplied minor-damage F1 by five, so the bottleneck is the data rather than the architecture. A frozen satellite-pretrained backbone (SatMAE) did not beat the same backbone with ImageNet weights. We also analyse where the models fail, how they react to corruptions, adversarial noise and label noise, what they cost to run, and how far extra modalities help.
+\end{abstract}
+
+\begin{IEEEkeywords}
+building damage assessment, xBD, domain generalization, satellite imagery, validation protocol, multimodal fusion
+\end{IEEEkeywords}
+
+\section{Introduction}
+When a hurricane, earthquake or wildfire hits a populated area, the first days are about deciding where to send people, water and shelter. Very high resolution satellite images of the area usually become available within a day or two, and comparing them with archive images taken before the event shows which buildings were damaged. The problem is scale. A single event can cover tens of thousands of buildings, and labelling them by hand takes analysts days. A model that can grade the damage of every building from a pair of images would let responders look at a map instead of a pile of tiles.
+
+The xBD dataset \cite{gupta2019} made this a standard deep learning task. It gives pre and post disaster image pairs for 19 natural disasters, building footprints, and a four level damage label for every building. Most published work on xBD splits the image tiles at random, so the test buildings come from disasters the model already trained on. That is not the situation a responder is in. The next disaster is, by definition, one the model has never seen, with its own satellite, its own sun angle, its own building style and its own kind of damage. Earlier work already warned that scores on the usual split do not predict scores on a new event \cite{benson2020,valentijn2020}.
+
+\textbf{What we did.} We built a per-building damage classifier and evaluated it only on whole held-out disasters. There are two test settings: \emph{michael} (hurricane Michael, 10,000 buildings) and \emph{fires} (the Santa Rosa and SoCal wildfires, 20,000 buildings). The models are ImageNet-pretrained ResNet-18 networks that see the post-disaster crop alone, or the pre and post crops together. A large part of the project is about the evaluation itself. After the progress report, the TA pointed out that our models were chosen on validation tiles from the training disasters, where every model scored about 0.80, while the test score on a new disaster was 0.35 to 0.40, and that every number came from a single seed. We took that seriously and changed the whole protocol (Section~\ref{sec:ta}).
+
+\textbf{Main findings.}
+\begin{enumerate}
+\item The generalization gap is large: 0.75 macro-F1 on a random tile split, 0.36 to 0.41 on an unseen disaster (Section~\ref{sec:random}).
+\item With the strict protocol, our final models reach 0.405 (Michael) and 0.410 (fires) macro-F1, with 95\% intervals that exclude zero against our base model (Section~\ref{sec:final}).
+\item Data matters much more than model changes. Nine model changes moved the validation score by at most 0.013, while nine more xBD disasters raised the Michael test score by 0.12 and its minor-damage F1 from 0.08 to 0.37 (Section~\ref{sec:tier3}).
+\item Most errors sit on the border between no damage and minor damage, which is also the visually most ambiguous border (Section~\ref{sec:errors}).
+\item One validation disaster has limits. Matthew, a hurricane, tracked big changes on the hurricane test but misjudged the wildfire model, and it could not rank changes that differ by 0.01 to 0.03 (Section~\ref{sec:valtest}).
+\end{enumerate}
+All code, run logs and the dated decision rules are in our repository (\texttt{docs/TECHNICAL\_NOTES.md} on branch \texttt{matthew-val}).
+
+\section{Literature Review}
+Most published work on building damage from satellite images uses xBD, so we start with the dataset, then the strongest models on its standard split, then the smaller group of papers that test on disasters left out of training, which is our setting, and finally neighbourhood context and extra modalities. Table~\ref{tab:lit} summarises the main papers.
+
+\textbf{The dataset and the challenge.} Gupta et al.\ \cite{gupta2019} released xBD in 2019 with the xView2 challenge: 850,736 building annotations over 45,362\,km$^2$ of imagery from 19 disasters. The challenge score is $0.3\times$ localization F1 $+\,0.7\times$ damage F1, where the damage F1 is the harmonic mean of the four per-class F1 scores, so the worst class pulls it down hard. The official baseline shows how much: a localization F1 of 0.805 but a damage F1 of only 0.034, because its major-damage F1 was below 0.01 (as tabulated in \cite{chen2022}). In our project the footprints are given, so we only do the second part, grading each known building.
+
+\textbf{Strong models on the standard split.} The winning xView2 solution was an ensemble of siamese UNets with several encoders and three seeds each, scoring 0.804 \cite{gerard2024}. Weber and Kan\'e \cite{weber2020} showed that fusing pre and post features, instead of using the post image alone, gives a large improvement (about 0.741). ChangeOS \cite{zheng2021} frames the task as object-based semantic change detection and trains localization and damage together. BDANet \cite{shen2021} uses two stages, a U-Net that finds the buildings and a second network with cross-directional attention between the pre and post features. DamFormer \cite{chen2022} replaces the CNN encoder with a siamese transformer and reaches 0.770, yet its minor-damage F1 is still only 0.568 against 0.899 for no damage. Gerard et al.\ \cite{gerard2024} stripped the winning solution down to a single ResNet-34 U-Net and got about 0.73, around two points below their own reproduction of it, which suggests most of the heavy engineering adds little. Two things are common to all of these: a two-branch design with shared weights for the two dates, and minor and major damage as the weakest classes.
+
+\textbf{Generalizing to a new disaster.} All the numbers above come from the official split, where the test tiles come from disasters that are also in training. A few papers look at the harder case. Xu et al.\ \cite{xu2019} trained and tested on different earthquakes. Nex et al.\ \cite{nex2019} tested a damage CNN in operational conditions and found that performance depends strongly on how similar the new images are to the training ones. Valentijn et al.\ \cite{valentijn2020} trained on 13 xBD disasters and five hazard types and found useful transfer, better with some fine-tuning on the new event. The most direct study is by Benson and Ecker \cite{benson2020}: with eight later disasters held out, a two-stream ResNet-50 dropped from 0.74 in-distribution to 0.44 out-of-distribution, while Dual-HRNet dropped from 0.75 to 0.61, so the in-distribution score did not predict the out-of-distribution one. Gerard et al.\ \cite{gerard2024} saw the same thing per class: on unseen disasters, minor-damage F1 dropped by about 20\% and major-damage F1 by about 50\%. This is the setting of our project, and the main reason we never report a random-split number as our result.
+
+\textbf{Using the neighbourhood.} Damage is spatially clustered, so the buildings around a target carry evidence. Ismail and Awad \cite{ismail2022}, at AUB, treated damage assessment as node classification on a graph of buildings and found a clear advantage for cross-disaster generalization, but also that class imbalance hurt the approach. Hasan and Yeum \cite{hasan2026} built disaster-conditioned graph attention and evaluated it leave-one-event-out on xBD: their pooled 4-class macro-F1 goes from 0.433 for a patch-only model to 0.503 for the full graph model. The flip side was shown by xFBD \cite{melamed2022}: when single damaged buildings are blended into undamaged surroundings, the top xView2 networks drop noticeably, so they partly judge a building by its neighbours.
+
+\textbf{More than one modality, and satellite pretraining.} Optical images fail under clouds and smoke, which motivated the BRIGHT dataset \cite{bright2025} of optical and SAR pairs. Russo et al.\ \cite{russo2026} fused SAR, optical images and OpenStreetMap footprints for the 2025 Myanmar earthquake. We did not find a study that fuses xBD images with hazard intensity (hurricane track, fire perimeters) or population density, which is what we tried in Section~\ref{sec:multi}. Satellite-pretrained backbones such as SatMAE \cite{cong2022} learn from large unlabelled satellite archives instead of ImageNet; following the TA's suggestion we tested one in Section~\ref{sec:satmae}.
+
+\begin{table*}[t]
+\caption{Summary of the related work. ``Overall'' is the xView2 score; LOEO is pooled leave-one-event-out macro-F1.}
+\label{tab:lit}
+\centering\small
+\begin{tabularx}{\textwidth}{L{2.6cm} L{3.2cm} L{2.6cm} L{3.8cm} Y}
+\toprule
+work & method & evaluation & reported result & limitation\\
+\midrule
+Gupta et al.\ 2019 \cite{gupta2019} & xView2 baseline & official split & overall 0.265, damage F1 0.034 (from \cite{chen2022}) & damage classes barely learned\\
+Weber and Kan\'e 2020 \cite{weber2020} & pre/post feature fusion & official split & overall about 0.741 & same-disaster test only\\
+Zheng et al.\ 2021 \cite{zheng2021} & ChangeOS, object-based change detection & official split & overall 0.755 (pixel version, from \cite{chen2022}) & same-disaster test only\\
+Chen et al.\ 2022 \cite{chen2022} & DamFormer, siamese transformer & official split & overall 0.770, minor F1 0.568 & minor damage still weak\\
+Valentijn et al.\ 2020 \cite{valentijn2020} & CNN, transfer study & 13 disasters, 5 hazards & transfers, better with fine-tuning & needs labels from the new event\\
+Benson and Ecker 2020 \cite{benson2020} & two-stream ResNet-50, Dual-HRNet & disasters held out & 0.74 in-distribution vs 0.44 to 0.61 out & two models, few folds\\
+Gerard et al.\ 2024 \cite{gerard2024} & single ResNet-34 U-Net & official and unseen & about 0.73; major F1 down about 50\% unseen & unseen numbers only in a figure\\
+Ismail and Awad 2022 \cite{ismail2022} & CNN + GraphSAGE & cross-disaster & better cross-disaster generalization & hurt by class imbalance\\
+Hasan and Yeum 2026 \cite{hasan2026} & disaster-conditioned graph attention & xBD LOEO & 0.433 patch only, 0.503 full & frozen encoder; graph needed\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\textbf{Gaps we address.} Four limitations come up again and again. (1) Headline numbers come from the official split, which overestimates how a model does on the next disaster \cite{benson2020,gerard2024}. (2) Results come from single training runs without uncertainty estimates, so differences of one or two points cannot be judged. (3) Minor and major damage are the bottleneck everywhere, and are rarely analysed in detail. (4) Little work checks whether extra context data could have been known when the disaster happened. Our project does not propose a new architecture. It measures how far standard, cheap models get on unseen disasters under a protocol that addresses (1) and (2), analyses (3) in detail, and enforces a time rule for (4).
+
+\section{Dataset(s), Data Preparation, and EDA}\label{sec:data}
+\subsection{The xBD data we use}
+We use the ten disasters of xBD's main training release (tier 1): two wildfires, four hurricanes (two of which, Florence and Harvey, behave like floods because most of their damage is flooding), a flood, an earthquake, a tsunami and a volcanic eruption. Together they hold 2,241 image tiles and 159,794 labelled buildings, from WorldView-2, WorldView-3 and GeoEye-1 at roughly 0.8\,m per pixel. The median building covers 666 pixels, about 26 by 26, so a small house is only a few dozen pixels wide and light roof damage is often barely visible (Fig.~\ref{fig:samples}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/sample_pairs.png}
+\caption{One pre/post example per damage class from xBD. A typical house is about 26 by 26 pixels.}
+\label{fig:samples}
+\end{figure}
+
+Fig.~\ref{fig:classes} shows the two properties that make this dataset hard. First, the classes are very unbalanced: 73.5\% of buildings are undamaged. Second, the class mix changes completely from one disaster to the next. The Mexico earthquake has 130 damaged buildings out of 32,196, Palu has a single minor-damage building, and hurricane Matthew is almost half minor damage. A model trained on some disasters therefore sees a different prior on the next one, on top of the change in image appearance.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/class_distribution.png}
+\caption{Left: buildings per damage class over the ten disasters (log scale). Right: class mix per disaster. The label distribution itself shifts from one disaster to the next.}
+\label{fig:classes}
+\end{figure}
+
+To keep training runs manageable we cap every disaster at 10,000 buildings (uniform random sample, seed 0). After capping there are 85,273 buildings, 71.3\% of them undamaged (Table~\ref{tab:data}). Late in the project we also built crops for the nine extra xBD disasters of tier 3 with the same code and cap, which gives 19 disasters and 160,395 buildings. These were only used in Section~\ref{sec:tier3} and the track that followed it.
+
+\begin{table}[t]
+\caption{Buildings per disaster after the 10,000 cap. Michael is the michael test set, Santa Rosa and SoCal form the fires test set, Matthew is the validation disaster.}
+\label{tab:data}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrrr}
+\toprule
+disaster & total & no & minor & major & destr.\\
+\midrule
+guatemala-volcano & 682 & 639 & 9 & 9 & 25\\
+hurricane-florence & 6,120 & 4,689 & 132 & 1,245 & 54\\
+hurricane-harvey & 10,000 & 5,002 & 1,203 & 3,623 & 172\\
+hurricane-matthew (val.) & 10,000 & 1,932 & 4,950 & 1,461 & 1,657\\
+hurricane-michael (test) & 10,000 & 6,527 & 2,288 & 854 & 331\\
+mexico-earthquake & 10,000 & 9,957 & 35 & 6 & 2\\
+midwest-flooding & 8,471 & 8,128 & 149 & 119 & 75\\
+palu-tsunami & 10,000 & 8,196 & 0 & 180 & 1,624\\
+santa-rosa-wildfire (test) & 10,000 & 7,215 & 64 & 44 & 2,677\\
+socal-fire (test) & 10,000 & 8,546 & 83 & 51 & 1,320\\
+\midrule
+total & 85,273 & 60,831 & 8,913 & 7,592 & 7,937\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Crops.} For every building we cut a square window centred on its footprint, 1.5 times the larger side of the building (at least 32 pixels), from both the pre and the post image, and store it at 64 by 64 pixels (96 by 96 for the experiments that need more detail). The extra half side gives the network some surroundings, such as debris, water or burnt vegetation. Crops are upsampled to 128 pixels before the network, because at 64 pixels the last feature map of a ResNet-18 would only be 2 by 2. Training augmentation is a random flip and 90 degree rotation, applied identically to the pre crop, the post crop and (when used) the footprint mask.
+
+\subsection{Test settings and how leakage is avoided}
+The test set is always one or more whole disasters that the model never sees during training. In \emph{michael}, hurricane Michael is held out (10,000 buildings, all four classes well represented). In \emph{fires}, the Santa Rosa and SoCal wildfires are held out together (20,000 buildings). Only 147 of them are minor and 95 major, so on the fires we always report support counts and a 3-class score as well. We did not use the earthquake, tsunami or volcano as test sets because some classes barely exist there. Hurricane Matthew is the validation disaster in both settings and is never trained on when a decision is made. Every run records its exact split, and the data loader asserts that no test or validation disaster is in the training set. Class weights and feature scaling are computed on the training disasters only. When we added the tier 3 disasters, the Woolsey fire was excluded from the fires setting because it is the same event as our SoCal test set.
+
+\section{Methodology and Experimental Design}
+\subsection{Models}
+All networks share an ImageNet-pretrained ResNet-18 \cite{he2016,deng2009}. It is small (11.2\,M parameters), trains in about a minute per epoch on a laptop GPU, and has a strong pretrained starting point. This mattered more than we expected: the same model trained from scratch loses 0.06 macro-F1 on Michael while matching the pretrained one on seen disasters (0.794 vs 0.803), so ImageNet features mainly help the model transfer. A small network also let us train every configuration three times. We feed the images in three ways:
+\begin{itemize}
+\item \textbf{post\_only}: the ResNet-18 sees only the post-disaster crop.
+\item \textbf{early fusion}: pre and post crops are stacked into one 6-channel image. The pretrained first-layer filters are copied to both halves and halved, so the network starts with the pretrained response.
+\item \textbf{siamese}: the same encoder runs on the pre and the post crop separately, and the classifier sees $[f_{pre}, f_{post}, |f_{post}-f_{pre}|]$, which makes the change explicit.
+\end{itemize}
+
+\textbf{Ordinal head.} The four classes are ordered, so calling a destroyed building ``no damage'' is worse than calling it ``major damage''. Besides the softmax head we tried an ordinal head in the spirit of \cite{frank2001,cao2020}: three outputs give the log-odds of $P(y>k)$ for $k=0,1,2$, the loss is the class-weighted sum of three binary cross-entropies, and the class probabilities come from differences of the cumulative ones after forcing them to be non-increasing. This head (candidate C6) is the only model change that passed our validation rule, and the official Michael model uses it.
+
+\textbf{Training recipe.} AdamW \cite{loshchilov2019} with learning rate $3\times10^{-4}$ and weight decay $10^{-4}$, a cosine schedule \cite{loshchilov2017}, batch size 64, mixed precision, and cross-entropy with square-root inverse-frequency class weights. In the final protocol every run trains for a fixed 12 epochs, and the model we keep is the average of the weights after epochs 9 to 12 (stochastic weight averaging, SWA \cite{izmailov2018}), with batch-norm statistics recomputed on the training data.
+
+\textbf{Hyperparameter selection.} We did not search over the learning rate, weight decay, batch size or schedule. They are common defaults for fine-tuning a pretrained CNN with AdamW, and a batch of 64 fits in the memory of our laptop GPU even for the siamese model, which runs two images per building. The 128 pixel input follows from the architecture, as explained in Section~\ref{sec:data}. The choices that could matter, such as square-root against full inverse class weights, the input views, the heads and the smoothing strength, were tested one at a time under the keep rule on Matthew (Section~\ref{sec:protocol}) and never on the test disasters.
+
+\textbf{Baselines.} As a reference without deep learning, we trained a logistic regression and gradient-boosted trees on 34 hand-made change features per building (colour statistics of the pre, post and difference images, centre versus border change, edge energy, pre/post correlation, a brightness histogram), plus the majority-class predictor. Both use scikit-learn defaults with balanced class weights: logistic regression with an L2 penalty, $C=1$ and standardised features, and histogram gradient boosting with learning rate 0.1, at most 31 leaves per tree and 200 rounds.
+
+\subsection{Metrics}
+Our headline metric is macro-F1, the mean of the four per-class F1 scores, so the majority class cannot hide a failure on the damage classes. Predicting ``no damage'' everywhere already gives 65\% accuracy on Michael and 79\% on the fires, so accuracy is reported but not trusted. We also report the xView2 damage-F1 (harmonic mean of the per-class F1), the 3-class macro-F1 where minor and major are merged into one ``damaged'' class, the ordinal MAE, and the expected calibration error (ECE \cite{guo2017}, 15 bins).
+
+\subsection{Validation protocol and decision rules}\label{sec:protocol}
+From 5 December on we used the following protocol. Each rule was written into \texttt{docs/TECHNICAL\_NOTES.md} with a date and Beirut time before any run it decides on.
+\begin{enumerate}
+\item \emph{One validation disaster.} Hurricane Matthew is held out from training and is the only number used to decide anything. Test disasters are scored by the training script but never read by a decision script.
+\item \emph{Three seeds.} Every configuration is trained with seeds 0, 1 and 2 and reported as mean $\pm$ sample standard deviation.
+\item \emph{Fixed epochs.} At first we picked the epoch with the best Matthew score. The Matthew curve turned out to be almost flat (0.21 to 0.29 over epochs 1 to 10), and the rule picked epoch 1 in several runs. Choosing on a flat, noisy curve selects noise, so from 10 December every run trains 12 epochs and keeps the SWA average of epochs 9 to 12.
+\item \emph{Keep rule.} A candidate is kept only if (a) its mean Matthew macro-F1 over three seeds beats the reference mean by more than the larger of the two seed standard deviations, and (b) at least two of its three seeds are above the reference mean. One change at a time, each against a reference trained from the same code version.
+\item \emph{Refit.} Holding Matthew out removes most minor-damage training buildings (4,950 of 6,625 in the michael setting). So once a configuration is chosen, the final models are retrained with Matthew back in training, three seeds, same fixed epochs.
+\item \emph{Official number.} The official test number of each setting is the 3-seed ensemble (mean of the softmax probabilities) with 4-way flip test-time augmentation (TTA). This was also written down before the final runs.
+\end{enumerate}
+
+\textbf{Paired tile bootstrap.} To compare two models on the test set we resample whole tiles with replacement (1,000 resamples), score both models on the same resampled buildings, and report the 2.5 and 97.5 percentiles of the difference \cite{efron1993}. We resample tiles rather than buildings because buildings on the same tile share the same image and neighbourhood, so they are not independent. A difference is called significant only when this 95\% interval excludes zero.
+
+\textbf{Code and reproducibility.} All code, the dated decision rules, run logs and result files are in our repository, \url{https://github.com/Karim-Hajj-Ali/EECE_693_Project} (branch \texttt{matthew-val}). Images, crops and model weights are not included (Section~\ref{sec:ethics}).
+
+\subsection{How we answered the progress-report feedback}\label{sec:ta}
+The progress report got three concrete comments from the TA. Table~\ref{tab:ta} lists each one, what we did, and where the answer is in this report.
+
+\begin{table}[t]
+\caption{The TA's feedback on the progress report and our response.}
+\label{tab:ta}
+\centering\footnotesize
+\begin{tabular}{L{2.0cm} L{3.4cm} L{2.0cm}}
+\toprule
+feedback & what we did & outcome\\
+\midrule
+Models were chosen on tiles of the training disasters and every number had one seed; validate on a held-out training disaster with repeated seeds. & Hurricane Matthew became the only validation signal; three seeds per configuration; keep rule with a margin over the seed spread, written before each run; paired tile-bootstrap CIs on every test difference (Section~\ref{sec:protocol}). & 1 of 9 model changes kept; official 0.405 / 0.410 with CIs above base; Matthew vs test ranking checked in Section~\ref{sec:valtest}.\\
+\midrule
+Test the claim that flood disasters explain the poor major-damage F1 by retraining without them. & Retrained without the three flood-like disasters, three seeds, paired intervals per seed (Section~\ref{sec:shift}). & Major F1 up in 5 of 6 runs, macro-F1 unchanged within noise.\\
+\midrule
+Optional: try a satellite-pretrained backbone such as SatMAE. & Frozen SatMAE ViT-L/16 with a trained head, against the same ViT with ImageNet weights, under the same rule (Section~\ref{sec:satmae}). & Not kept: lower on Matthew in both settings, 0 of 3 seeds above.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\input{part2}
+
+\end{document}

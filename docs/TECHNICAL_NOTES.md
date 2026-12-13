@@ -1259,3 +1259,731 @@ Outputs: `reports/results/footprint_{michael,fires}.{md,json}` and `reports/figu
   used 0), which only changes the order of the random augmentations. The cleanest test of the mask is
   therefore **c96 vs mask96**: same crops, same machine, the mask is the only difference. base64 vs c96
   shows the effect of the crop size.
+
+## 29. Validating on a held-out disaster (hurricane-matthew)
+
+**Fixed on 5 Dec 2026, before any run with this setup existed.** The validation disaster will not be
+changed later, whatever the test results show.
+
+**Why.** Until now the epoch (and every setting) was chosen on 10% random *tiles* of the training
+disasters. Those tiles come from disasters the model trains on, so every model scores about 0.80 there
+and 0.35-0.40 on the unseen test disaster, and the tile score does not rank models the way the test
+does. On michael (3 seeds, reports/results/seeds_michael.md) the tiles rank siamese (0.779) > early
+(0.777) > post_only (0.762), the test ranks early (0.373) > post_only (0.362) > siamese (0.359). The
+validation should behave like the test: a whole disaster the model has never seen.
+
+**Why matthew.** Class counts in our 10,000-per-disaster sample (no / minor / major / destroyed):
+
+| disaster | no | minor | major | destroyed | usable as validation? |
+|---|---|---|---|---|---|
+| hurricane-matthew | 1932 | 4950 | 1461 | 1657 | yes: every class in the thousands |
+| hurricane-harvey | 5002 | 1203 | 3623 | 172 | destroyed too thin for a stable macro-F1 |
+| hurricane-florence | 4689 | 132 | 1245 | 54 | minor and destroyed missing |
+| midwest-flooding, mexico-earthquake, palu-tsunami, guatemala-volcano | | | | | almost no minor and/or major |
+| hurricane-michael, santa-rosa-wildfire, socal-fire | | | | | test disasters |
+
+The cost: matthew holds about 75% of the minor-damage buildings the michael model trains on (4,950 of
+~6,600), so holding it out lowers michael's test score. Therefore: **every decision is made on
+matthew, then the final model is retrained once on all training disasters, matthew included**, for
+the number of epochs matthew chose (median over seeds), with `train.py --select-last`.
+
+**Rules (enforced in code).**
+1. matthew is never trained on: `make_datasets` asserts that no building of a validation or test
+   disaster is in the training split, and that no tile is in two splits. `results.json` records the
+   disasters and class counts of every split (`split_info`).
+2. Everything computed from the data uses the training split only: the class weights
+   (`train.py`, from `ds["train"].y`) and the scaling of the hazard / terrain / population features
+   (`make_datasets`, training buildings only). With matthew and michael both out of training, the
+   "wind hurricane" disaster-type feature never varies in training and is switched off automatically.
+3. Nothing is chosen on michael or the fires: the test set is scored once, at the end of a run.
+
+**The old tile validation as a recorded second opinion.** `--diag-tile-val` keeps the usual 10% val
+tiles out of training (so the training set is exactly the old one minus matthew) and records their
+macro-F1 every epoch. It never chooses anything; the run also saves the epoch the tiles would have
+chosen (`best_tiles.pt`) and scores it on test at the end (`test_tile_selected`). That answers the
+professor's question inside the same runs: same weights, same data, only the rule that picks the
+epoch differs.
+
+**Runs (queue sets in run_queue.ps1, in this order; `pc` = all of them).**
+
+| set | runs | what |
+|---|---|---|
+| mval | 18 | siamese, then post_only and early; 3 seeds x (michael, fires); 64 px; `<model>_mval_<setting>_s<seed>` |
+| mval_mask | 12 | siamese with and without the footprint mask, 96 px crops (Section 28); `siamese_mval_{mask96,c96}_<setting>_s<seed>` |
+| nofloods_seeds | 4 | seeds 1 and 2 of Section 24 (post_only, siamese) on the **old** setup: without matthew and the floods, michael's training data would keep only ~190 minor-damage buildings, so the result would not be about floods |
+| refit | later | the chosen model on all training disasters, `--select-last`, epochs from the matthew runs |
+
+**Report.** `python -m xbd_damage.val_protocol --runs <runs>` writes `reports/results/val_protocol.md`:
+per model the matthew val, the tile val (recorded), the test with matthew's epoch (the official number),
+the test had the tiles chosen, and the old tile-validated runs; whether each validation ranks the
+models like the test; Spearman between each validation and test over the runs; the epoch-choice
+comparison inside the runs; the mask and no-floods tables; the refit epoch counts. With 3 models and 9
+runs per setting the ranking evidence is weak, and the report says how many runs each number rests on.
+
+**Training speed.** On Windows `--workers 0` made the GPU wait for the per-image Python loading.
+`train.py` now uses `batches.FastBatches` by default: one batch is a single index into the in-memory
+uint8 array, prepared by a background thread, and the flips / rotations and normalisation run on the
+GPU (same augmentation as before). Every epoch logs the GPU utilisation (nvidia-smi) and the share of
+time spent waiting for data (`train_log.csv`, `results.json`). On machines with less RAM than the
+crops, `--mmap-dir` reads them through memory-mapped files.
+
+**PC.** scripts/pc/ holds the one-click setup for the training PC (SETUP.bat: Git, Python, CUDA
+PyTorch, tests, smoke runs) and START_FIRST_RUN.bat / START_TRAINING.bat (the queue, results pushed to
+the matthew-val branch after every run). docs/PC_SETUP.md has the steps.
+
+**First run (5 Dec, `siamese_mval_michael_s0`, run log R26).** The pipeline works: 87 s per epoch on
+the RTX 3060, GPU about 90% busy, 9% of the time waiting for data. But it shows a weak point of
+matthew for the michael setting. Matthew holds most of the minor-damage examples, so without it
+the training set keeps only 1,565 minor buildings (2.7%). The model then almost never predicts
+minor (3 of matthew's 4,950, 6 of michael's 2,288), minor F1 is about 0 on both, and matthew
+macro-F1 stays flat between 0.21 and 0.25 over all 10 epochs. Matthew picked epoch 1 (michael test
+0.288), the tiles would have picked epoch 8 (0.302). With a curve that flat, the epoch choice is
+mostly noise. The fires setting keeps michael's minor buildings in training, so it should suffer
+less. How we handle this is decided on the validation side only (nothing here was chosen on test).
+
+**Results, 18 matthew runs (6 Dec, run log R26, `reports/results/val_protocol.md`).** Test macro-F1
+with the epoch matthew picked, mean ± sd over 3 seeds:
+
+| model | michael | old (tiles, matthew in training) | fires | old |
+|---|---|---|---|---|
+| post_only | 0.315 ± 0.053 | 0.362 ± 0.017 | 0.280 ± 0.030 | 0.359 ± 0.023 |
+| early | 0.300 ± 0.010 | 0.373 ± 0.015 | 0.345 ± 0.002 | 0.371 ± 0.019 |
+| siamese | 0.290 ± 0.016 | 0.359 ± 0.011 | 0.359 ± 0.040 | 0.407 ± 0.006 |
+
+What we take from it:
+
+The one-line version for the report: **matthew gives a realistic estimate of performance on an
+unseen disaster, but it does not choose models or epochs better than the tiles.**
+
+- **Matthew fixed the level.** The tiles still say 0.65 to 0.69 while the test is 0.28 to 0.36, a gap
+  of about 0.35. Matthew is always a bit below the test, by 0.00 to 0.08: on michael by 0.05 to 0.07,
+  on the fires by 0.00 (post_only) to 0.08 (siamese, 0.280 vs 0.359). So for "how well does this work
+  on a disaster we never saw", matthew is close and the tiles are far off.
+- **Matthew did not fix model selection.** Over the 9 runs per setting, Spearman between matthew val
+  and test is -0.67 on michael, so it ranked the runs roughly backwards, and +0.17 on the fires (tiles:
+  -0.80 and +0.22). Inside the same runs, the epoch the tiles would have picked scores higher on test
+  in both settings (5 of 9 runs on michael, 6 of 9 on the fires, mean +0.015 and +0.013). We should not
+  claim matthew picks better models or epochs.
+- **On michael, matthew's score mostly measures minor damage.** Matthew is 49.5% minor (4,950 of
+  10,000). Without matthew in training the model almost never predicts minor (matthew minor F1 0.016 to
+  0.039), so matthew's macro-F1 sits flat around 0.24 and its epoch choice is noise: 3 of the 9 michael
+  runs, one per model, picked epoch 1. post_only seed 0 stopped at epoch 1 and scored 0.255 on test,
+  which is where post_only's 0.053 sd comes from (the other two seeds: 0.341 and 0.349).
+- **On the fires, the model was picked on a wind hurricane.** Matthew's class mix rewards being good at
+  minor damage, but the fire test is mostly no damage vs destroyed (147 minor buildings out of 20,000).
+  early's lead over siamese on matthew comes mostly from minor F1 (0.306 vs 0.200); on the fire test
+  siamese wins through destroyed (0.640 vs 0.573). That likely explains why the rule chose early.
+- **Most of the drop from the old numbers is the missing training data, not the epoch rule.** Even
+  with the tiles' epoch, the new runs score 0.02 to 0.07 below the old ones. Matthew is the biggest
+  hurricane with minor damage, so on michael the model loses most of its minor examples (see the first
+  run above). On the fires the drop is smaller for early (0.345 vs 0.371) and bigger for post_only.
+- **Ranking changed.** On michael matthew can't separate the models (0.238 to 0.244) and the test
+  order is post_only > early > siamese, but post_only's sd is 0.053, so this is not a real ranking.
+  On the fires matthew picks early (0.316 vs 0.28); on test siamese is 0.014 higher but with sd 0.040,
+  while early is very stable (sd 0.002).
+- **Final model, by the rule we fixed before the results:** michael post_only, refit 8 epochs (median
+  of 1, 9, 8); fires early, refit 6 epochs (median of 7, 4, 6). The michael pick is **a tie, not a
+  choice**: siamese 0.244 and post_only 0.243 on matthew, 0.001 apart on a flat score, and the rule's
+  tie-break took the cheaper model. Refit run on 6 Dec, results below.
+- **3-class view** (no damage / damaged / destroyed): michael 0.39 to 0.44, fires 0.38 to 0.48. The
+  fires test has only 147 minor and 95 major buildings (15,761 no damage, 3,997 destroyed), so the
+  4-class macro-F1 there leans a lot on two tiny classes.
+
+**No-floods test, now 3 seeds (Section 24 setup, `reports/results/nofloods_seeds.md`).** Macro-F1 does
+not move: post_only -0.003, siamese +0.009, both inside the seed spread and the ensemble CIs include 0.
+Major-damage F1, which is what the flood explanation is about, behaves differently per model:
+
+| model | major F1 with floods | without | per-seed diff [95% CI] |
+|---|---|---|---|
+| siamese | 0.111 ± 0.045 | 0.179 ± 0.013 | +0.063 [+0.028, +0.095], +0.115 [+0.085, +0.147], +0.025 [-0.014, +0.065] |
+| post_only | 0.130 ± 0.060 | 0.144 ± 0.028 | +0.031 [+0.002, +0.060], +0.076 [+0.043, +0.116], -0.065 [-0.093, -0.037] |
+
+So the hypothesis holds partly, for siamese only: without the floods its major F1 goes up in every
+seed (CI excludes 0 in 2 of 3), and the seed-to-seed spread shrinks a lot. But it pays for it in minor
+(-0.034), so macro-F1 stays the same. The prediction counts show why: without the floods siamese
+predicts major more often (284 to 420, 177 to 369 and 255 to 295 buildings per seed), which helps
+major F1 and costs minor. For post_only the effect flips sign between seeds. Our reading:
+the floods do confuse the change-aware model about what major damage looks like, but they are not the
+main reason the macro-F1 is low on michael.
+
+**Final refit (6 Dec, run log R27, `reports/results/final_{michael,fires}.md`).** The chosen model on
+all training disasters with matthew back in, the epoch count fixed on matthew, the last epoch kept
+(`--select-last`), seeds 0 to 2. The val tiles stay out of training and are only logged, so nothing
+here was picked on any score.
+
+| setting | final model | test macro-F1 | 3 classes | F1 no / minor / major / destroyed | ensemble | ECE (ens.) |
+|---|---|---|---|---|---|---|
+| michael | post_only, 8 epochs | 0.357 ± 0.018 | 0.465 ± 0.021 | 0.754 / 0.244 / 0.113 / 0.317 | 0.362 | 0.178 |
+| fires | early, 6 epochs | 0.380 ± 0.015 | 0.507 ± 0.019 | 0.848 / 0.013 / 0.033 / 0.625 | 0.392 | 0.044 |
+
+- **Putting matthew back is worth it.** Against the matthew-validated runs of the same model, the ensembles
+  gain +0.034 [+0.017, +0.050] on michael (minor F1 goes from 0.087 to 0.244) and +0.024 [+0.017,
+  +0.030] on the fires.
+- **The final numbers land where the old tile-selected ones were.** michael -0.001 [-0.011, +0.009]
+  against the old post_only; fires +0.010 [+0.006, +0.015] against the old early, but per seed that is
+  +0.032, -0.018, +0.014, so it's inside the seed spread and we don't count it as a gain. So the old
+  numbers were not inflated by how we picked epochs, but now nothing in the pipeline touched the test.
+- **What the fixed rule cost us.** On the fires the old siamese scored 0.407 on test and the final early
+  model 0.380. Matthew preferred early, and we stuck with that on purpose, because switching to siamese
+  now would mean choosing on the test. We report it as is. Most likely cause: matthew rewards minor
+  damage, which the fire test barely has (see above).
+- **The final michael model is badly calibrated.** ECE 0.178 for the 3-seed ensemble, against 0.104
+  for the matthew-validated post_only (the old tile-selected one was 0.173). The fires model is fine
+  (0.044).
+- **Fires minor and major are still near 0** (0.013 and 0.033, with only 147 and 95 test buildings), which
+  is why the 3-class view matters there. Better minor/major handling is future work.
+- **Not in the final model: the hazard context.** Its fires result (0.417) uses the final NIFC fire
+  perimeters, which are close to "where it burned", so it's a possible label leak and not just an
+  untested choice. On top of that it was kept after looking at test numbers. In the report it goes in
+  as exploratory, with the leak warning next to the number. ResNet-50 (0.392, one seed) is in the same
+  spot without the leak issue: kept after looking at test, never validated on matthew.
+
+## 30. Fixed epoch rule: 12 epochs + SWA of epochs 9-12 (written 10 Dec 2026, 18:40 Beirut, before any run that uses it)
+
+**Why.** With hurricane-matthew as the validation disaster (Section 29), the Matthew macro-F1 is almost
+flat across epochs (about 0.21-0.29 from epoch 1 to 10 in every run), and per-run selection picked
+epoch 1 in three runs. Choosing the epoch per run on a flat, noisy curve selects noise. The 64 px
+Matthew runs of 6 Dec showed the same thing (Spearman between Matthew and test ranking of epochs
+about -0.67 on michael).
+
+**Rule (applies to every run from now on, candidates and final models alike).**
+- Train a fixed 12 epochs with the cosine schedule (T_max = 12).
+- The model used is the SWA model: the plain average of the weights after epochs 9, 10, 11 and 12
+  (`--swa-last 4`), with the batch-norm statistics recomputed afterwards on the training data
+  (one pass, augmentation off, cumulative average). No per-run epoch selection.
+- Matthew is used only to compare *variants* (mean over seeds 0, 1, 2 of the SWA model's Matthew
+  macro-F1). The per-epoch Matthew and tile curves are still logged, and the test score the old
+  rule would have given (epoch with the best Matthew macro-F1) is stored as
+  `swa.test_if_val_selected_epoch_DIAGNOSTIC` in results.json. It is never used to choose anything.
+- The earlier per-epoch numbers (6 Dec runs, 10 Dec mask runs) stay in the report for transparency.
+
+**Implementation.** `train.py --swa-last K`: running mean of the float weights in float32 after each
+of the last K epochs (`swa_update`), stored in last.pt so a crashed run resumes with the average
+intact; at the end `swa_apply` + `recompute_bn` and the result is saved as best.pt.
+Tests: `tests/test_swa.py` (the average equals the mean of the snapshots, BN statistics equal the
+data statistics, a run killed inside the SWA window and resumed gives the same weights as an
+uninterrupted run, end-to-end run with resume). Fallback if this could not be made to work and
+tested within 1.5 h: fixed 10 epochs, last epoch. (Not needed if the tests pass; recorded in Section 31.)
+
+## 31. Final phase: candidates on Matthew, decision rule, final models (written 10 Dec 2026, 18:40 Beirut, before the Phase 1 runs)
+
+### 31.1 Base and candidates (Phase 1)
+
+Base per setting, already fixed by the 6 Dec rule: **michael -> post_only, fires -> early fusion**,
+ResNet-18 ImageNet, 64 px crops upsampled to 128, batch 64, AMP, sqrt class weights, AdamW 3e-4,
+hurricane-matthew as validation disaster (never trained on), tile validation recorded only
+(`--diag-tile-val`), the Section 30 epoch rule. Seeds 0, 1, 2. Run names `p1_<variant>_<setting>_s<seed>`.
+
+Each candidate changes ONE thing on top of the base:
+
+| id | change | compared against |
+|---|---|---|
+| C2 | `--class-weights inverse` instead of sqrt | base |
+| C1 | hazard / terrain context branch (`--context context_hazard.csv --context-features generic`, dropout 0.3) | base |
+| C1-noperim (fires only) | C1 with the wildfire perimeters treated as missing (`--context-noperim`) | base |
+| C3 | footprint mask channel on 96 px crops (`--mask`) | base on 96 px without the mask (`c96`) |
+| C4 | ResNet-50 backbone | base |
+
+Queue order (cheapest first, so a complete decision exists early): base -> C2 -> C1 (+ noperim) ->
+C3 (c96 base, then mask96) -> C4 -> the two missing no-floods seeds (old setup, Section 24).
+
+**Deviations from the written plan, decided before any Phase 1 result:**
+- The PC has only the 96 px crops (the 64 px shards are on the laptop). The 64 px shards for the
+  base, C1, C2 and C4 are made on the PC by downsampling the 96 px crops (`scripts/pc/derive_crops64.py`):
+  same window around the building, one extra bilinear step. They are not byte-identical to the
+  original 64 px shards, so the new base is compared with the old numbers only as a level, never paired.
+- `data/context_hazard.csv` is not on this PC. C1 / C1-noperim jobs are skipped by the queue until the
+  file is in `xbd_work\`; if it is still missing when Phase 2 is decided, C1 is reported as not run
+  (dropped, not "not kept").
+- The no-floods seeds 1 and 2 were reportedly run on the friend's laptop on 6 Dec, but their
+  results.json files are not available here, so they are added at the end of the queue (old setup,
+  10 epochs, tile validation, matthew in training, on the derived 64 px crops).
+- Crashes: this PC has random hard crashes of python.exe (0xC0000005 / 0xC0000409, also once a
+  `SystemError` inside the torchvision import, which points to memory instability, not to our code).
+  Each job gets 3 attempts in a row and a second pass of 3 at the end of the queue, each attempt
+  resuming from the last finished epoch. Resuming restores weights, optimiser, scheduler, AMP
+  scaler, RNG states and the SWA average, so a resumed run is the same experiment.
+
+### 31.2 Decision rule (Phase 2; uses ONLY Matthew numbers)
+
+For each setting separately (michael and fires may end with different configs):
+1. A candidate is **kept** if (a) its Matthew macro-F1, mean over seeds 0-2 of the SWA model, beats the
+   mean of its reference (base, or c96 for C3) by more than max(sd_candidate, sd_reference)
+   (sample sd over the 3 seeds), AND (b) at least 2 of its 3 seeds are above the reference mean.
+2. Fires: if C1 is kept, the final model uses C1-noperim if C1-noperim is also kept (safer, no
+   near-label feature). If only C1 with perimeters is kept, it is used but flagged in every table.
+3. If several candidates are kept: train the combination (all kept together), 3 seeds, Matthew
+   validation, same epoch rule. The combination is used if it beats the best single kept candidate
+   by the rule in 1 (the best single kept candidate = the highest Matthew mean); otherwise the best
+   single kept candidate is used. C3 in a combination means 96 px crops + mask.
+4. If nothing is kept: the final model is the base.
+5. If a candidate has fewer than 3 finished seeds when the decision is made, it is not kept
+   (most conservative; written down in the decision record).
+6. Test numbers of Phase 1 runs exist in their results.json (train.py always scores test), but the
+   decision script reads only `val` (Matthew) fields, and the Phase 1 test tables are generated only
+   after the decision is recorded here with date and time.
+
+### 31.3 Final models (Phase 3)
+
+The chosen config per setting is retrained with hurricane-matthew back in training (default tile
+split, the tile validation is then just a log), same epoch rule (12 epochs + SWA 9-12, no selection),
+seeds 0, 1, 2. Test is scored once per model and for:
+- each seed;
+- the 3-seed ensemble (mean of the softmax probabilities);
+- **the 3-seed ensemble + 4-way flip TTA (identity, horizontal flip, vertical flip, both), applied
+  identically to the pre crop, the post crop and the mask. This is the official final number,
+  decided now.**
+Reported: 4-class macro-F1, xView2 damage-F1 (harmonic mean), per-class F1 with support counts,
+ordinal MAE, accuracy, 3-class macro-F1 (no / damaged = minor + major / destroyed), ECE before and
+after ensembling, paired tile-bootstrap 95% CIs vs (b) the Phase 1 base with the new epoch rule. The
+comparison with (a) the old best models (old protocol) uses their reported numbers only (their
+predictions are not on this PC), so it is a level comparison without a paired CI.
+Fire results are always given with and without the perimeter features if C1 is in the final model.
+
+### 31.4 Additions of 10 Dec 2026, 19:35 Beirut (before any Phase 1 run finished)
+
+- **Crash and reboot handling.** The PC blue-screened at 18:56 (bugcheck 0x3B, ILLEGAL_INSTRUCTION;
+  other programs crashed in the same hour), which points to hardware instability; the random
+  python.exe crashes are most likely the same thing. `scripts/pc/resume.ps1` is now the only entry
+  point: a Startup-folder entry starts it after every logon, it takes over from older copies, skips
+  finished runs and resumes interrupted ones from their last finished epoch. `run_phase.ps1` also
+  ends a python process that wrote results.json but does not exit within 3 min, or that writes no
+  output for 25 min, and retries it.
+- **Order.** C1 / C1-noperim run last (after C2, C3, C4 and the no-floods seeds), because
+  context_hazard.csv is not on this PC yet; resume.ps1 fetches it from origin/matthew-val before the
+  C1 list if git can reach GitHub. If it is not there when the other candidates are done, C1 is
+  reported as **not run** (not as "not kept").
+- **Sanity checks before Phase 2 uses a run** (`xbd_damage.sanity`, numpy only), applied to every
+  Phase 1 run, especially runs that were resumed after a crash:
+  1. results.json complete: 12 epochs logged, epochs numbered 1..12 without gaps or repeats, SWA over
+     epochs 9-12, split_info shows hurricane-matthew only in val and the test disasters only in test;
+  2. every logged train loss and validation score is finite (no NaN / inf), and the train loss of
+     epoch 12 is below that of epoch 1;
+  3. Matthew macro-F1 and test macro-F1 between 0.10 and 0.60, no class with F1 = 0 in both Matthew
+     and test, the model does not predict a single class for > 95% of Matthew buildings;
+  4. within a variant, no seed more than 0.08 macro-F1 (Matthew) from the median of the 3 seeds.
+  A run failing 1-3 is rerun from scratch once (its folder moved to runs/_failed/); a variant failing 4
+  is flagged, kept in the tables, and the outlier is inspected. The thresholds were fixed here
+  before any Phase 1 result existed. Test numbers enter only as a range check (bug detection),
+  never into a decision.
+- **Flood hypothesis with 3 seeds (added 19:50, before any of these runs).** The no-floods test
+  (Section 24) needs its reference on the same crops for a paired CI, and the 6 Dec seeds 1-2 are not
+  on this PC. So the old setup (tile validation, 10 epochs, matthew in training, derived 64 px crops)
+  is run for post_only and siamese on michael, seeds 0-2, with and without the three flood disasters
+  (`floods.csv`, after the Phase 1 candidates). Reported: per-seed and ensemble macro-F1 and
+  major-damage F1, paired tile-bootstrap CI of (no floods - all). It answers a question; it decides
+  nothing.
+  **Cancelled at 19:55, before any of these runs started:** the GitHub sign-in on this PC at 19:51
+  showed that the 6 Dec work was pushed (commit 007e232), including the no-floods seeds 1-2 with
+  per-seed paired CIs (`reports/results/nofloods_seeds.md`). Item 0.3 is therefore satisfied; the two
+  extra no-floods seeds at the end of `phase1a.csv` (derived 64 px crops) are kept as a replication on
+  this PC only. The 6 Dec Matthew runs and refits are now verified from the branch summaries
+  (`reports/results/val_protocol.md`, `final_{michael,fires}.md`), not "unverified, from PDF"; their
+  per-run results.json files were not pushed.
+- **Hazard file (19:55).** `data/context_hazard.csv` arrived on origin/matthew-val (commit 871939a) and
+  is copied to `xbd_work\`, so C1 and C1-noperim will run (still last in Phase 1).
+
+### 31.5 One code version for all Phase 1 runs (10 Dec 2026, 20:15 Beirut)
+
+**What the merge changed.** Merging the 5-9 Dec commit (007e232) with the 10 Dec work changed one
+file on the training / scoring path: `metrics.py` (both sides had added a 3-class score; the merged
+file keeps the friend's `three_class(cm)` and stores it in results.json through `three_class_view`).
+`train.py`, `datasets.py`, `models.py`, `batches.py`, `utils.py`, `fusion.py`, `labels.py` and
+`splits.py` are byte-identical before and after. `summarize()` before and after the merge gives the
+same output (compared as JSON) on 3,011 cases: 3,000 random label sets, including absent classes, and
+the 11 real prediction sets of the 10 Dec mask runs. So **no finished run is affected by the merge**.
+
+**Why the finished Phase 1 runs are still rerun.** Until 20:15 the PC trained from an unpacked copy
+of the branch with the 10 Dec edits on top, not from a git checkout, so those runs cannot name a
+commit. To make "every Phase 1 run used the same code" checkable rather than argued, the PC now
+trains from a clean checkout of origin/matthew-val, and `train.py` writes
+`results.json["code"] = {git_commit, git_dirty, src_sha256}` (sha256 over the package source with
+line endings normalised). The Phase 1 runs finished before the switch (base and the first C2 runs,
+about 45 min of GPU time) are moved to `runs/_premerge_p1/` and rerun from scratch. Their numbers
+are kept only as a reproducibility check (same code apart from the equivalent `metrics.py`, same
+seeds; the differences come from non-deterministic GPU kernels). Phase 2 uses only runs whose code
+record shows the same commit and source hash, with git_dirty = false; `xbd_damage.sanity` lists the
+code versions it finds and flags any run without a record.
+
+### 31.6 Second blue screen, 10 Dec 20:16 (written 22:35, before any Phase 1 run on the merged code)
+
+The PC crashed again about 15 s after the switch of 31.5 had checked out the merged code. Every file
+written in those seconds was left as zero bytes (the whole working copy, including `train.py` and
+`resume.ps1`, which is also why the queue did not restart at the next sign-in). The push itself had
+completed (origin/matthew-val 89e2b86), so the working copy is rebuilt as a fresh clone from GitHub
+(the old folder is kept as `EECE_693_Project_broken_2015`), the virtual environment is moved over,
+and the full test suite runs before the queue restarts. `train.py` now also survives an unreadable
+best.pt in the optional diagnostic (`test_if_val_selected_epoch_DIAGNOSTIC` is then null). No run
+had started on the merged code, so all Phase 1 runs still use one commit.
+
+### 31.7 A number comparable with the literature: leave-one-event-out (written 10 Dec 2026, 22:58 Beirut, before these runs)
+
+Published unseen-disaster results are mostly pooled over many held-out events (e.g. a 2026
+leave-one-event-out study: 4-class macro-F1 0.433 for a patch-only model, 0.503 with a neighbour graph
+and disaster conditioning, on all of xBD including the tier-3 events). Our michael / fires numbers are
+single hard events, so they cannot be set next to those. To have a comparable number we add one
+leave-one-event-out sweep with a fixed, pre-declared configuration: early fusion (pre and post stacked,
+the patch-only design), ResNet-18, 64 px crops, 12 epochs + SWA 9-12, seed 0, each of our 10 disasters
+held out once and everything else trained on (no validation is needed because nothing is selected;
+the 10% tiles are only logged). Reported: pooled 4-class macro-F1 over the 10 held-out events (all
+predictions together, as in that study), the mean of the per-event macro-F1, and per-event results.
+It chooses nothing and changes nothing in the final model. Differences that remain and are stated
+next to the comparison: 10 disasters capped at 10,000 buildings each (they use all of xBD including
+tier 3), different crop protocol, one seed. Runs after the Phase 1 candidates (`loeo.csv`; the Phase 3
+final models are inserted before it when Phase 2 is decided).
+
+### 31.8 Second group of candidates, aimed at minor vs major (written 11 Dec 2026, 03:36 Beirut, before these runs)
+
+Ten ideas were proposed on 11 Dec for the weak minor / major classes. Triage, by what already exists
+and what can plausibly help in the time left:
+
+| idea | status | decision |
+|---|---|---|
+| siamese fusion [F_pre, F_post, abs(F_post - F_pre)] | already our `siamese` model; compared on Matthew on 6 Dec (Section 29) | not rerun |
+| sqrt inverse-frequency class weights | already the default of every run | not rerun |
+| inverse-frequency weights | C2 of Phase 1 | done |
+| focal loss, gamma = 2 | new | **C5** |
+| ordinal classification | new | **C6** |
+| attention fusion | new model family; with 64-96 px crops and our data size, little expected beyond the abs-difference siamese head; days of work to validate | future work |
+| building-centred crops with context | already: every crop is a square 1.5 x the building's larger side, centred on it (crops.py); footprint mask = C3 | done |
+| synchronized geometric augmentation | already: same flip / rot90 for pre, post, mask (batches.dihedral) | done |
+| mild brightness / contrast jitter | new; can help across disasters (different sensors, sun, haze) | **C7** |
+| CLAHE | a fixed contrast re-mapping of every image; overlaps with C7 and the ImageNet normalisation; adds a dependency and a data rebuild | not run |
+| multi-scale features | 64 vs 96 px input is in Phase 1 (base vs C3 reference); a feature pyramid is a new architecture | future work |
+| contrastive auxiliary loss | needs pair / batch design and tuning of a second loss weight; uncertain on 4 classes with label noise | future work |
+| hard-example mining | focal loss is the soft, standard form of it (C5); explicit mining of minor/major confusions would push the model at the most ambiguous labels | covered by C5 |
+
+**Definitions (one change each on top of the base: michael post_only, fires early, 64 px, sqrt
+weights, 12 epochs + SWA 9-12, Matthew validation, seeds 0-2):**
+- **C5 focal:** loss = sum_i w_{y_i} (1 - p_{i,y_i})^2 (-log p_{i,y_i}) / sum_i w_{y_i}, same sqrt
+  class weights, gamma = 2.0 fixed (not tuned).
+- **C6 ordinal:** 3 outputs = log-odds of P(damage > k), k = 0, 1, 2; loss = class-weighted sum of
+  the three binary cross-entropies; class probabilities from the cumulative ones made non-increasing
+  (models.ordinal_probs); prediction = most likely class, so the metrics and TTA are unchanged.
+- **C7 photometric:** brightness factor and contrast factor each ~ U(0.9, 1.1), drawn independently
+  for the pre and the post image of each training building (strength 0.1, fixed); geometry and the
+  mask are untouched.
+
+**Same code for each comparison.** These options are a new commit. The Phase 1 runs of 31.1 stay on
+d90fb46. The new candidates run from a second, clean checkout at the new commit, together with a
+rerun of the base there (`p1b_base`, 3 seeds x 2 settings), and each new candidate is compared only
+with `p1b_base` (same commit). The keep rule is 31.2 unchanged. Because more candidates mean more
+chances that one passes by luck, the number of candidates tried (C1, C1-noperim, C2, C3, C4, C5,
+C6, C7) is reported next to the decision; the rule (gain > larger seed sd AND 2 of 3 seeds above
+the reference mean) was fixed before any of them ran.
+
+### 31.9 How kept candidates are combined (written 11 Dec 2026, 09:07 Beirut, before any C1 / C5-C7 result)
+
+Two pairs of candidates cannot be switched on together in our code: C5 (focal loss) with C6 (ordinal
+head, which has its own binary loss), and C7 (photometric jitter, fast loader only) with C1 / C1-noperim
+(context runs use the DataLoader). If both members of such a pair are kept for a setting, the
+combination takes the one with the higher Matthew mean and drops the other (recorded). C3 in a
+combination means 96 px crops + mask; C1-noperim replaces C1 as in 31.2.2. The combination (`p2_combo`)
+and the final models (`p3_final`) run from the clean checkout of the latest commit (`EECE_693_Project_B`),
+which contains every option; `scripts/make_phase23.py` writes their job lists from the decision JSON,
+so no option is typed by hand.
+
+### 31.10 Cut-off if the PC stays down (written 11 Dec 2026, 10:31 Beirut; the PC has been offline since about 05:00)
+
+The Phase 2 decision is taken when the Phase 1 lists are finished, or at **Sat 12 Dec 04:00 Beirut at
+the latest**, whichever comes first. A candidate without 3 finished seeds at that moment is reported
+as "not run (time)" and is not kept (31.2.5). The order on the PC already puts the oldest candidates
+first (C1, then the base rerun and C5-C7), so whatever is cut is the most recent addition. The final
+models (about 1 h of GPU time) and the single test evaluation come right after the decision; the
+leave-one-event-out sweep and the rerun of the lost mask run come after them and are dropped first if
+time runs out. Nothing about the decision rule itself changes.
+
+### 31.11 C8: CLAHE (written 11 Dec 2026, 16:24 Beirut, before any C5-C8 run)
+
+Proposed again on 11 Dec. Reconsidered: unlike colour inversion, CLAHE is a non-linear, local
+re-mapping that the first convolution cannot reproduce, and it can reduce radiometric differences
+between pre and post acquisitions and between disasters, which is our main problem (domain shift);
+it also needs no data rebuild (applied on the fly, about 17 ms per batch). Expected effect: uncertain,
+possibly negative (it amplifies noise in flat areas and can exaggerate texture on small crops).
+**C8 = CLAHE on the Lab lightness channel, clip limit 2.0, 4 x 4 tiles, applied to pre and post and to
+every split (preprocessing, not augmentation).** Same keep rule, compared with `p1b_base`. To keep one
+commit for the whole second group, the second checkout is moved to the commit that contains C8
+before any p1b run starts (none had started at 16:24), so p1b_base and C5-C8 all run from it.
+Candidates tried in total: C1, C1-noperim, C2, C3, C4, C5, C6, C7, C8.
+
+### 31.12 Data experiment: add the xBD Tier 3 disasters (written 11 Dec 2026, 18:20 Beirut, before any Tier 3 crop or run exists)
+
+Question: does training on more disasters help more than the model changes did? Nine model
+changes (C1-C8) were tried; so far none moved the Matthew score by more than about 0.01. Here only the
+data changes.
+
+- *Data.* `tier3.tar.gz` from xview2.org (official SHA1 `5bf6aaf8a71980b633fb4661776a99a200891de5`,
+  checked before use), 9 disasters: joplin-tornado, moore-tornado, tuscaloosa-tornado, lower-puna-volcano,
+  nepal-flooding, pinery-bushfire, portugal-wildfire, sunda-tsunami, woolsey-fire. Crops built with the
+  same code and settings as before (`crops.py --size 96 --mask --context 1.5 --max-per-disaster 10000
+  --seed 0`, then `derive_crops64.py`). They go into NEW folders `crops96_full` / `crops64_full` that hold
+  copies of the 10 existing shards (unchanged) plus the 9 new ones. `crops64` / `crops96` are not
+  touched, so no Phase 1-3 run can pick up Tier 3 by accident.
+- *Leakage.* `woolsey-fire` is the same event as our test disaster `socal-fire` (our hazard file maps
+  socal-fire to the WOOLSEY and HILL perimeters), so in the fires setting it is excluded from training
+  and validation (`--exclude-train woolsey-fire`). The michael setting keeps it. The build script
+  asserts that no Tier 3 disaster is named like hurricane-michael, hurricane-matthew, santa-rosa-wildfire
+  or socal-fire. Class weights are recomputed by the training code from the training disasters only.
+- *Configuration.* Per setting, the configuration that the Phase 2 rule (31.2) picks; the base
+  configuration if no candidate is kept. Never chosen by test results. If the picked configuration
+  uses the hazard context (C1), the context file does not cover Tier 3, so this experiment uses the
+  base configuration instead and says so.
+- *T1 (the comparison).* Same as the Phase 1 runs of that configuration (Matthew as validation,
+  12 epochs + SWA of epochs 9-12, seeds 0, 1, 2), with `crops64_full` (or `crops96_full`) as training
+  shards. Reference = the Phase 1 runs of the same configuration and seeds. Epochs stay at 12, so T1 also
+  takes more gradient steps per run; this is part of "more data" and is stated in the report.
+  "Tier 3 helps" = the 31.2 keep rule on the Matthew macro-F1. Test (4-class and 3-class macro-F1,
+  per-class F1 with support, paired tile-bootstrap 95 % CI against the reference) is reported, never
+  used to decide.
+- *T2 (full-data final model).* Only if T1 is kept: retrain like Phase 3 (Matthew in training, 3 seeds),
+  one test evaluation with the 3-seed ensemble + 4-way flip TTA. Reported NEXT TO the Phase 3 final
+  model; the Phase 3 final model on the 10 disasters stays the official number of the project.
+- *Priority.* After the Phase 3 final models and the TTA evaluation; before `loeo.csv` and
+  `mask_redo.csv`. If behind: drop T2 first, then T1 seeds 1-2 (with fewer than 3 seeds T1 is reported
+  as inconclusive).
+- *Mixture of experts* (one model per disaster type with a router) is a separate, later experiment that
+  gets its own written rule before it runs.
+
+### 31.13 C6 crashed after training: fix in the diagnostic only (written 11 Dec 2026, 19:10 Beirut, before any C6 result exists)
+
+All C6 (ordinal) runs trained their 12 epochs + SWA and then crashed in the tile-validation
+*diagnostic* (it rebuilt the model with 4 outputs instead of the 3 ordinal logits), before writing
+`results.json`; no C6 number exists yet. The fix (commit after 34a8ff9, one line in `train.py`) only
+touches that diagnostic. The C6 runs are not retrained: they resume from their `last.pt` (written by
+34a8ff9 after epoch 12, SWA already applied) in a third clean checkout at the fixed commit, which only
+evaluates. Their `results.json` therefore records the fixed commit; the weights are exactly those trained
+by 34a8ff9, like the other p1b runs. The end-to-end tests now pass `--diag-tile-val` as the real runs do.
+
+### 31.14 Phase 2 decision (applied 11 Dec 2026, 21:30 Beirut; Matthew macro-F1 only, no test number used)
+
+The 31.2 rule applied by `xbd_damage.decide` to all 9 candidates (C1, C1-noperim, C2, C3, C4, C5, C6,
+C7, C8; 3 seeds each; tables in `reports/results/phase2_decision.md`). Sanity checks passed for all
+69 runs (p1_: one code version d90fb46; p1b_: 34a8ff9, and d0794bc for the C6 evaluation, see 31.13).
+
+- **michael: C6 ordinal head is kept** (Matthew 0.2751 +- 0.0124 vs 0.2620 +- 0.0027 for the second-group
+  base; difference 0.0131 > margin 0.0124; 2 of 3 seeds above the reference mean). Only one candidate is
+  kept, so there is no combination. It passes the rule by a small margin (0.0007), which the report states.
+- **fires: no candidate is kept** (C6 is the closest, +0.0070 vs margin 0.0145) -> base configuration
+  (early fusion, ResNet-18, CE with sqrt weights).
+- Phase 3 final models: michael = post_only + `--ordinal`, fires = early fusion base; 12 epochs + SWA 9-12,
+  Matthew in training, seeds 0-2, from checkout C (d0794bc).
+- Tier 3 T1 (31.12): michael = post_only + `--ordinal` (reference `p1b_c6ord_*`), fires = base with
+  woolsey-fire excluded (reference `p1b_base_fires_*`); both from checkout C, whose training code is the
+  same as 34a8ff9 (31.13).
+
+### 31.15 Tier 3 T1 decision (applied 11 Dec 2026, 23:25 Beirut; Matthew only)
+
+Sanity checks passed for the 6 T1 runs (one code version, d0794bc). The training disasters were checked
+in `results.json`: woolsey-fire, santa-rosa-wildfire, socal-fire and hurricane-matthew are absent in the
+fires setting; hurricane-michael and hurricane-matthew are absent in the michael setting.
+- michael: Matthew 0.303 +- 0.015 vs 0.275 +- 0.012 (reference `p1b_c6ord_michael`), +0.028 > margin
+  0.015, 3/3 seeds above -> **kept**. T2 (Matthew in training, `crops64_full`, `--ordinal`, 3 seeds,
+  ensemble + TTA) is queued before `loeo.csv`, as written in 31.12.
+- fires: Matthew 0.262 +- 0.008 vs 0.293 +- 0.015 -> **not kept**. No T2 for fires. The fires test
+  improved (+0.067, CI [+0.053, +0.083]). This is reported, and it does not change the decision
+  (rule 1). It is listed as a limitation of using one hurricane to validate a fire model.
+Results: `reports/results/tier3_results.md`.
+
+### 31.16 Step 1 of the "experts" track: two views of each building (written 12 Dec 2026, 00:55 Beirut, before any run of it)
+
+Motivation: on Michael most errors are no-damage <-> minor (`final_results.md`), and small roof damage
+may be diluted in a crop that is 1.5x the building. The surroundings still carry information (debris,
+neighbours), so both views are given.
+- **Candidate (TV):** each 96 px crop (1.5x the building) is seen twice by the SAME encoder: whole (1.5x)
+  and its centre 80% (77 px, a 1.2x window at full resolution). Both are resized to 128 and their pooled
+  features are concatenated for the head (`--two-view 0.8`, `models.center_view`). This means 2x compute
+  per building, the same encoder size, and a head with twice the inputs. No data is rebuilt.
+- **Reference (R96):** the same configuration with the whole crop only, from the same 96 px shards. So the
+  second view is the only difference.
+- **Common to both:** michael setting, post_only + ordinal head (the Phase 2 choice), Tier 3 data
+  (`crops96_full`, as T1 31.12/31.15 but at 96 px), Matthew as validation, `--diag-tile-val`, 12 epochs +
+  SWA 9-12, seeds 0-2, one clean checkout (D) for both.
+- **Decision:** the 31.2 keep rule on Matthew (TV vs R96). Test: reported only, paired tile bootstrap,
+  4-class and 3-class, per-class F1 with support. Fires are not run: the fires test has 147 minor
+  buildings, and Tier 3 was not kept for fires (31.15).
+- **What it feeds:** step 2 (generalist + wind expert, its rule written before it runs) builds on TV if
+  TV is kept, otherwise on R96. The official project number (0.405) does not change. This track is
+  reported as an extra experiment next to T1/T2.
+
+### 31.17 Step 2 of the experts track: generalist + wind expert (written 12 Dec 2026, 01:55 Beirut, before step 1 is decided and before any expert run)
+
+- **Generalist G_s (s = 0, 1, 2):** the step-1 winner (TV if 31.16 keeps it, otherwise R96), i.e. the
+  already-trained `s1_*_michael_s{s}` runs (Tier 3 data, Matthew held out).
+- **Wind expert E_s:** starts from G_s's final weights (`--init-from .../best.pt`, the SWA model) and is
+  fine-tuned only on the wind disasters of the michael training set: hurricane-florence,
+  hurricane-harvey, joplin-tornado, moore-tornado and tuscaloosa-tornado. All other training disasters
+  are dropped with `--exclude-train`. Michael (test) and Matthew (validation) are never trained on, as
+  everywhere else. Fine-tuning: 3 epochs, lr 1e-4 (cosine), SWA over the 3 epochs with BN recomputed on
+  the expert's training data, same seed and the same flags as G (ordinal head, views, `--diag-tile-val`).
+  Class weights come from the expert's training data.
+- **Router:** the disaster type is known when a disaster is assessed (Michael is a hurricane), so wind
+  images go to G and E. Nothing is learned in the routing.
+- **Combination:** P = 0.5 P(G_s) + 0.5 P(E_s), with weights fixed now and not tuned.
+- **Fair reference:** two generalists, P = 0.5 P(G_s) + 0.5 P(G_(s+1 mod 3)). This way a gain cannot come
+  from simply averaging two models.
+- **Decision:** the 31.2 rule on the Matthew macro-F1 of these per-seed pairs (candidate vs reference).
+  Test is reported only: the candidate's 3-seed ensemble (mean over s of 0.5 G_s + 0.5 E_s) against the
+  3-generalist ensemble, with a paired tile bootstrap, 4-class and 3-class, per-class F1 with support.
+- Michael only, for the reasons given in 31.16. A fire expert cannot be validated on Matthew (31.15), so
+  it is not trained.
+
+### 31.18 Step 1 decision: two views not kept (applied 12 Dec 2026, 02:35 Beirut; Matthew only)
+
+Sanity checks passed (6 runs, one code version 0e07869). On Matthew, TV scored 0.285 +- 0.008 and R96
+0.303 +- 0.007 (difference -0.018, 0/3 seeds above) -> **not kept**. Step 2 (31.17) therefore uses R96
+(`s1_ref96_michael_s*`) as the generalist. Test, reported only: TV 0.474 vs R96 0.452 (ensembles), +0.022
+[+0.007, +0.038]. Matthew and the Michael test disagree again on a small difference (see `val_protocol.md`).
+Possible reasons are listed in `experts_track.md`. A median building is about 26 x 26 pixels in the
+original imagery, so the 96 px crops are already enlarged and the centre view adds magnification, not new
+detail.
+
+### 31.19 Step 3: before + after for the Michael model (written 12 Dec 2026, 02:35 Beirut, before any of its runs)
+
+- **Candidate model:** early fusion (pre and post stacked), otherwise exactly R96: `crops96_full`,
+  ordinal head, Matthew as validation, `--diag-tile-val`, 12 epochs + SWA 9-12, seeds 0-2, checkout E.
+  Runs `s3_early_michael_s{s}`.
+- **3a:** the 31.2 rule on Matthew, `s3_early` vs `s1_ref96`.
+- **3b (mixing the two inputs):** per seed, P = 0.5 R96_s + 0.5 EARLY_s, against the fair reference
+  0.5 R96_s + 0.5 R96_(s+1 mod 3); the 31.2 rule on the Matthew macro-F1 of these pairs.
+- **3c (full mixture):** only if step 2 (wind expert) AND 3b are kept. Per seed, P = (R96_s + EARLY_s + E_s) / 3,
+  against three generalists (R96_s + R96_(s+1) + R96_(s+2)) / 3, with the 31.2 rule on Matthew.
+- Test (all parts): reported only, 3-seed ensembles, paired tile bootstrap, 4-class and 3-class, per-class F1
+  with support.
+
+### 31.20 Steps 2-3 decisions (applied 12 Dec 2026, 03:35 Beirut; Matthew only, `scripts/experts_decide.py`)
+
+Sanity checks passed (s2_*: 3 runs; s3_*: 3 runs; one code version 7d25dec. The s2 runs average all 3
+fine-tuning epochs by design). The expert's training disasters were checked: hurricane-florence,
+hurricane-harvey, joplin-tornado, moore-tornado, tuscaloosa-tornado.
+- **Step 2, generalist + wind expert: kept.** Matthew 0.316 vs 0.297 for two generalists (+0.019 > margin
+  0.008, 3/3 seeds). Test (report only): +0.012 [+0.004, +0.020].
+- **Step 3a, before + after alone: not kept.** Matthew 0.267 vs 0.303 (-0.035, 0/3). Test +0.028 [+0.008, +0.049].
+- **Step 3b, after-only + before/after mixture: not kept.** Matthew 0.274 vs 0.297 (-0.023, 0/3). Test +0.031
+  [+0.016, +0.046].
+- **Step 3c:** not run (it needs both step 2 and 3b).
+Result of the experts track: the generalist + wind expert is the only configuration kept. Matthew and
+the test agree on the wind expert (Matthew is itself a hurricane, the expert's own type). They disagree
+on the before + after image, where Matthew says worse and the Michael test says better.
+
+### 31.23 Neighbour context, version 1: tile-neighbour smoothing (written 12 Dec 2026, 05:30 Beirut, before any of its numbers)
+
+Idea (proposed by Karim Zarzour): damage is spatially clustered, so a building's neighbours carry
+evidence about it. Hasan and Yeum (2026) use GPS building graphs for this. Version 1 needs no training
+and uses only predictions, never labels. For building i in tile t:
+p'_i = (1 - lambda) p_i + lambda * mean_{j in t, j != i} p_j, where p are the model's class probabilities.
+A building with no other building in its tile is left unchanged. A tile is 1024 x 1024 px (about 0.5-0.8
+km per side), so tile-mates are within a few hundred metres. Crops carry `tile_id` but no coordinates, so
+the neighbourhood is the tile.
+- **Grid:** lambda in {0.1, 0.2, 0.3, 0.5}, chosen on Matthew only. lambda* = the value with the highest
+  mean Matthew macro-F1 over 3 seeds. The rule is then applied to lambda* against lambda = 0 (same
+  models): Matthew mean difference > max(sd) and >= 2 of 3 seeds above the lambda = 0 mean. Choosing
+  lambda* on the same Matthew numbers makes the comparison slightly optimistic; the margin rule is the
+  guard against that.
+- **Models (Matthew held out):** michael = `s1_ref96_michael_s*` (Tier 3, 96 px, ordinal, the experts-track
+  generalist); fires = `p1b_base_fires_s*`. Each setting is decided separately.
+- **If kept for a setting:** lambda* is applied unchanged to that setting's final models (ensemble +
+  TTA probabilities, smoothing per model before averaging), reported as "+ neighbours" next to the
+  unsmoothed numbers with paired tile-bootstrap CIs. Per-class F1 is reported, because smoothing may
+  hurt isolated damaged buildings. The official numbers do not change.
+- **Version 2** (a small graph layer on frozen features, closer to the paper) gets its own rule, if there
+  is time.
+
+### 31.24 Neighbour context v1, michael: not kept (applied 12 Dec 2026, 05:40 Beirut; Matthew only)
+
+Matthew macro-F1 (3 seeds, `s1_ref96_michael_s*`): lambda 0 = 0.303; 0.1 = 0.301; 0.2 = 0.298; 0.3 = 0.294;
+0.5 = 0.288. lambda* = 0.1 is not kept (-0.002, margin 0.008, 1/3 seeds above). Each step of smoothing is
+worse. On the Michael test (report only, lambda 0.1) the result agrees: 0.447 vs 0.452, difference -0.006
+[-0.010, -0.001], lower for minor, major and destroyed. The fires decision follows once the PC is back.
+
+### 31.25 Corrections to unverified statements (12 Dec 2026, 05:35 Beirut)
+
+- 31.18 says "a median building is about 26 x 26 pixels in the original imagery". The pixel count is
+  right (median area 666 px^2, `eda_summary.json`), but earlier chat explanations put the ground size at
+  0.5 m per pixel. xBD imagery is about 0.8 m GSD (Hasan and Yeum 2026, Sec. 4.1); docs corrected.
+- The Hasan and Yeum (2026) numbers were checked in the paper (Table 3): patch-only 0.433, disaster
+  conditioning only 0.460, full model 0.503. Their graph is a kNN graph (k = 16) on building centroids.
+  The paper does not state that it uses Tier 3; earlier docs said it did, and that is removed.
+- Statements about annotator disagreement on the middle classes, and the SatMAE details, are marked
+  "to verify" in the docs until a source is checked by the group.
+
+### Note on 31.21-31.22 (12 Dec 2026, 07:35 Beirut)
+
+Sections 31.21 (showcase full-data model: refit of the validated recipe with the wind expert) and 31.22
+(AdaBN, test-time batch-norm adaptation) were written before any of their runs. Their code and job lists
+were not run or tested on the PC yet, so they live on the branch `wip-showcase-adabn` and not on
+`matthew-val`. Merge them here only after they have been tested and run.
+
+### 31.26 Neighbour context v1, fires: not kept (applied 13 Dec 2026, 19:02 Beirut; Matthew only)
+
+Matthew macro-F1 (3 seeds, `p1b_base_fires_s*`): lambda 0 = 0.293; 0.1 = 0.293; 0.2 = 0.292; 0.3 = 0.292;
+0.5 = 0.289. lambda* = 0.1 is not kept (diff -0.0004, margin 0.0145, 2/3 seeds above the lambda = 0 mean).
+Condition (a) of rule 31.2 fails: the change is far smaller than the seed spread. Each larger lambda is
+lower again, as for Michael. The test is scored only as a report-only number at lambda 0.1, as for
+Michael. The official fires number (0.410) does not change. Script: scripts/neighbour_decide.py
+(decision run on 13 Dec, 19:01 Beirut, on copies of the PC's val_predictions.npz; before this entry was
+written the test files were opened only to check their keys and building counts, no test score was computed).
+
+### 31.28 Satellite-pretrained backbone (SatMAE), frozen, with a trained head (written 13 Dec 2026, 19:26 Beirut, before any of its runs)
+
+Idea (TA's suggestion, asked for by Karim Zarzour): replace ImageNet pretraining by satellite pretraining. The released SatMAE ViT-Large/16 (fMoW-RGB, non-temporal, 224 px) is too large to fine-tune on our 8 GB GPU, so the encoder is frozen and only a small head is trained (transfer learning).
+- Features: each post-disaster crop from crops64 (10 tier-1 disasters), upsampled to 224 (bilinear), normalised as the checkpoint expects; one 1024-d vector per building = mean of the patch tokens of the last block (CLS if the checkpoint has no pooled output), fp16 inference, no augmentation. After image only, for both settings, so candidate and reference see the same input.
+- Reference (same everything, only the pretraining differs): ImageNet ViT-Large/16 at 224 px from timm (vit_large_patch16_224, ImageNet-21k then 1k), same pooling, same head.
+- Head: MLP 1024 -> 256 -> 4 (ReLU, dropout 0.2), features standardised with mean/sd of the training disasters only, AdamW lr 1e-3, weight decay 1e-4, batch 512, 30 epochs, cosine, sqrt inverse class weights from the training disasters, seeds 0/1/2. No early stopping, no epoch chosen by any score.
+- Training disasters as in the fires/michael settings with hurricane-matthew held out (validation). Decision per setting with rule 31.2 on Matthew macro-F1: SatMAE head vs ImageNet head. Test (michael; santa-rosa + socal) reported only: 3-seed ensembles, paired tile bootstrap, per-class F1 with supports, 3-class; the official numbers (0.405 / 0.410) are shown next to it for context and do not change.
+- If kept for a setting: refit the head with Matthew in training (same recipe, 3 seeds) and report it as "SatMAE frozen + head" next to the official number, never instead.
+- If the SatMAE checkpoint cannot be downloaded or loaded (key mismatch beyond the decoder/mask token), the experiment is recorded as not run, with the reason.
+- Time limit: whatever is not finished by 22:30 Beirut on 13 Dec is recorded as not finished (31.29) and nothing partial is reported as a result.
+
+### 31.21 Showcase full-data model: refit of the validated recipe (written 12 Dec 2026, 05:00 Beirut, before any of its runs)
+
+The validated recipe for Michael on full data: post_only + ordinal head (31.14), Tier 3 data (31.15),
+96 px crops as in the experts track (31.16-31.18), plus a wind expert averaged 50/50 with the
+generalist (31.20). As in 31.3 and 31.12 (T2), it is refit with hurricane-matthew in training. Nothing in
+this refit is chosen by any score.
+- **Generalist F_s (s = 0, 1, 2):** `f_gen96_michael_s{s}`. Same flags as R96 but without
+  `--val-disasters` and `--diag-tile-val`, as in T2: `crops96_full`, `--ordinal`, 12 epochs + SWA 9-12.
+- **Wind expert W_s:** `f_wind96_michael_s{s}`. `--init-from` F_s's best.pt, 3 epochs, lr 1e-4, SWA over the
+  3 epochs. Training uses only the wind disasters: hurricane-florence, hurricane-harvey, hurricane-matthew,
+  joplin-tornado, moore-tornado, tuscaloosa-tornado. Michael (test) is never trained on.
+- **Evaluation (one test pass):** 4-way flip TTA for every model; P = mean over s of (0.5 TTA(F_s) +
+  0.5 TTA(W_s)).
+- **This is the project's showcase full-data number, whatever its value.** It is reported next to the
+  official 0.405 (10 disasters) and T2 0.470 (64 px, no expert), with paired tile-bootstrap CIs, and next to
+  the generalist alone (mean of TTA(F_s)). None of these numbers replaces another by test score.
+
+### 31.27 Showcase full-data model (31.21): result (13 Dec 2026, 20:13 Beirut)
+
+Run exactly as 31.21 and scripts/jobs/showcase_full.csv on 13 Dec, 19:23-20:04, from checkout E (7d25dec):
+generalists `f_gen96_michael_s0-2` (post_only, crops96_full, 18 training disasters incl. Matthew, 12 epochs,
+SWA 9-12, ordinal), then wind experts `f_wind96_michael_s0-2` (--init-from the matching generalist, 3 epochs,
+lr 1e-4, SWA over 3 epochs, trained on florence, harvey, matthew, joplin, moore, tuscaloosa only), 4-way flip
+TTA on all six, P = mean over s of (0.5 TTA(F_s) + 0.5 TTA(W_s)). Nothing was chosen by any score.
+Scored with scripts/showcase_score.py (reports/results/showcase_michael.json, .md), 10,000 Michael buildings,
+paired tile bootstrap over 331 tiles, 1000 resamples.
+- Showcase (generalist + wind expert, ensemble + TTA): macro-F1 0.456, 3-class 0.561, damage-F1 0.401,
+  accuracy 0.609. Per class F1: no-damage 0.744 (n = 6527), minor 0.439 (n = 2288), major 0.278 (n = 854),
+  destroyed 0.362 (n = 331).
+- Generalist alone (ensemble + TTA of F_s): macro-F1 0.465, 3-class 0.578.
+- vs official p3_final_michael (0.405): +0.051 [+0.036, +0.066]; 3-class +0.039 [+0.024, +0.056].
+- vs T2 t2_c6ord_michael (0.470): -0.014 [-0.024, -0.005]; 3-class -0.022 [-0.035, -0.010].
+Reported whatever its value; it does not replace the official 0.405 or the T2 0.470.
+Reading: with Matthew in training the wind expert did not add to the generalist on the Michael test
+(0.456 vs 0.465 generalist alone), unlike the Matthew-held-out experts track (31.20, +0.012). The expert
+raises minor-damage recall but turns many no-damage buildings into minor (no-damage F1 0.776 -> 0.744).
+The 96 px refit is also slightly below the 64 px T2. Both differences are test numbers and change nothing.
+
+### 31.29 SatMAE frozen backbone (31.28): not kept in either setting (decided 13 Dec 2026, 20:25 Beirut; Matthew only)
+
+Features extracted 20:12-20:24 (scripts/satmae_frozen.py; 85,273 buildings of crops64, post image, 224 px, fp16).
+SatMAE checkpoint: fmow_pretrain.pth (SatMAE ViT-Large, fMoW-RGB, non-temporal, epoch 799, Zenodo record
+7369797), loaded into timm vit_large_patch16_224: 294 encoder tensors, 104 decoder/mask_token keys dropped,
+nothing missing or unexpected. Reference: timm vit_large_patch16_224.augreg_in21k_ft_in1k. Heads as in 31.28
+(scripts/satmae_head.py, reports/results/satmae_frozen.json).
+Matthew macro-F1 (10,000 buildings), seeds 0 / 1 / 2:
+- michael (65,273 training buildings): SatMAE 0.244 / 0.239 / 0.242 (mean 0.242) vs ImageNet 0.259 / 0.257 /
+  0.259 (mean 0.258). Diff -0.0165, margin 0.0022, 0/3 seeds above: not kept.
+- fires (55,273 training buildings): SatMAE 0.186 / 0.183 / 0.182 (mean 0.184) vs ImageNet 0.259 / 0.257 /
+  0.263 (mean 0.260). Diff -0.0762, margin 0.0027, 0/3 seeds above: not kept.
+No refit is run. The test is scored next as report only (selection heads, 3-seed ensembles). Both frozen
+heads are also far below the fine-tuned ResNet-18 references on Matthew (about 0.29-0.30), so frozen
+ViT-L features are not competitive here whatever the pretraining; the official numbers do not change.

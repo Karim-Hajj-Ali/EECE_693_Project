@@ -1,2 +1,3 @@
 # shell scripts must keep LF line endings, or bash on Colab / Linux fails with $'\r' errors
 *.sh text eol=lf
+*.bat text eol=crlf

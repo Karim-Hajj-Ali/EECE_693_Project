@@ -1,0 +1,233 @@
+{
+ "pooled": {
+  "n": 85273,
+  "accuracy": 0.6197506831001607,
+  "macro_f1": 0.41067132110610927,
+  "damage_f1": 0.2579622903180055,
+  "scored_classes": [
+   "no-damage",
+   "minor-damage",
+   "major-damage",
+   "destroyed"
+  ],
+  "ordinal_mae": 0.6398508320335863,
+  "per_class": {
+   "no-damage": {
+    "precision": 0.7914749805364852,
+    "recall": 0.7353323141161578,
+    "f1": 0.7623714283279505,
+    "support": 60831
+   },
+   "minor-damage": {
+    "precision": 0.17112709832134293,
+    "recall": 0.20015707393694604,
+    "f1": 0.18450718792015722,
+    "support": 8913
+   },
+   "major-damage": {
+    "precision": 0.14781759866127459,
+    "recall": 0.13962065331928344,
+    "f1": 0.14360224886540676,
+    "support": 7592
+   },
+   "destroyed": {
+    "precision": 0.472448705313144,
+    "recall": 0.6643568098777876,
+    "f1": 0.5522044193109226,
+    "support": 7937
+   }
+  },
+  "confusion_matrix": [
+   [
+    44731,
+    7370,
+    4923,
+    3807
+   ],
+   [
+    5395,
+    1784,
+    658,
+    1076
+   ],
+   [
+    4614,
+    913,
+    1060,
+    1005
+   ],
+   [
+    1776,
+    358,
+    530,
+    5273
+   ]
+  ],
+  "three_class": {
+   "macro_f1": 0.5245041785708455,
+   "per_class": {
+    "no-damage": {
+     "f1": 0.7623714283279505,
+     "support": 60831
+    },
+    "damaged": {
+     "f1": 0.25893668807366355,
+     "support": 16505
+    },
+    "destroyed": {
+     "f1": 0.5522044193109226,
+     "support": 7937
+    }
+   },
+   "confusion_matrix": [
+    [
+     44731,
+     12293,
+     3807
+    ],
+    [
+     10009,
+     4415,
+     2081
+    ],
+    [
+     1776,
+     888,
+     5273
+    ]
+   ]
+  }
+ },
+ "per_event": [
+  {
+   "disaster": "guatemala-volcano",
+   "n": 682,
+   "macro_f1": 0.3656497590459855,
+   "macro_f1_3class": 0.4933402129904661,
+   "support": [
+    639,
+    9,
+    9,
+    25
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "hurricane-florence",
+   "n": 6120,
+   "macro_f1": 0.36578022736261523,
+   "macro_f1_3class": 0.44652650296839064,
+   "support": [
+    4689,
+    132,
+    1245,
+    54
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "hurricane-harvey",
+   "n": 10000,
+   "macro_f1": 0.25046754201909494,
+   "macro_f1_3class": 0.3368465561076793,
+   "support": [
+    5002,
+    1203,
+    3623,
+    172
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "hurricane-matthew",
+   "n": 10000,
+   "macro_f1": 0.30633443037503516,
+   "macro_f1_3class": 0.40518484386495385,
+   "support": [
+    1932,
+    4950,
+    1461,
+    1657
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "hurricane-michael",
+   "n": 10000,
+   "macro_f1": 0.39795223908302035,
+   "macro_f1_3class": 0.5020963819914916,
+   "support": [
+    6527,
+    2288,
+    854,
+    331
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "mexico-earthquake",
+   "n": 10000,
+   "macro_f1": 0.14186120813598127,
+   "macro_f1_3class": 0.1877464892444171,
+   "support": [
+    9957,
+    35,
+    6,
+    2
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "midwest-flooding",
+   "n": 8471,
+   "macro_f1": 0.27450725968353074,
+   "macro_f1_3class": 0.34934987915713167,
+   "support": [
+    8128,
+    149,
+    119,
+    75
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "palu-tsunami",
+   "n": 10000,
+   "macro_f1": 0.47180787275695774,
+   "macro_f1_3class": 0.4647885738532022,
+   "support": [
+    8196,
+    0,
+    180,
+    1624
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "santa-rosa-wildfire",
+   "n": 10000,
+   "macro_f1": 0.4547977402188453,
+   "macro_f1_3class": 0.6192238434654445,
+   "support": [
+    7215,
+    64,
+    44,
+    2677
+   ],
+   "commit": "d90fb46"
+  },
+  {
+   "disaster": "socal-fire",
+   "n": 10000,
+   "macro_f1": 0.3920722836555648,
+   "macro_f1_3class": 0.518494763978769,
+   "support": [
+    8546,
+    83,
+    51,
+    1320
+   ],
+   "commit": "d90fb46"
+  }
+ ]
+}
